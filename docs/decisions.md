@@ -85,6 +85,15 @@ without gateway transaction fees (~2%).
 new helpers face the initial friction of depositing ₹200 (refundable) before
 taking orders.
 
+**Phase 0 implementation caveat:** The current backend stores a staff-set
+collateral balance and records manual UPI attestations; it does not collect or
+verify deposits, transfer refunds, forfeit collateral, reimburse customers, or
+automatically ban/report a helper. The `refunded` state in manual mode is only
+an application record, not proof that money was returned. The D12 customer
+remedy is therefore not operationally implemented. Do not represent it as a
+guarantee or run a live-money pilot until the owner defines and verifies the
+manual custody, dispute, refund, and enforcement process.
+
 ---
 
 ## D11 — Lean-client doctrine: minimal API surface, poll small, delete first (2026-10-15)

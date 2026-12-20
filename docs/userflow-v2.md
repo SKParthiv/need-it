@@ -21,7 +21,7 @@ Ground rules:
 | Actor | How they're created | What they do |
 |---|---|---|
 | **Customer** | Google sign-in (or register) with `role: "customer"` | Posts errand requests, approves prices, pays helper directly in advance, shows the OTP |
-| **Helper** | Same, `role: "helper"` | Deposits refundable collateral (₹200), browses feed, accepts, uploads price evidence, confirms payment received, shops, enters the OTP |
+| **Helper** | Same, `role: "helper"` | Has a staff-maintained collateral balance, browses feed, accepts, uploads price evidence, confirms direct UPI receipt, shops, enters the OTP |
 | **Founder/admin** | `ensure_admin` command | `/app/admin` staff console & Django `/admin/`: disputes, collateral balances, trust thresholds, OTP unlocks |
 
 One account = one role, chosen at sign-up. A person who wants both makes
@@ -72,9 +72,12 @@ Rules the backend enforces (clients must respect, never duplicate):
 - Helper must hold active uncommitted collateral $\ge$ order item cost to accept.
 - Exactly one helper can accept (guarded write; race loser sees 409).
 - `held` payment (advance confirmed received by helper) is the hard gate for
-  `mark-purchased`. The helper buys only after receiving customer advance funds.
-- If a helper confirms payment and ghosts, customer is reimbursed from the
-  helper's collateral deposit, and helper's student account is banned (D12).
+  `mark-purchased`. In manual mode this is an app state based on both parties'
+  attestations; Need It does not hold or verify the transferred funds.
+- The collateral value is a staff-maintained balance, not proof of funds held.
+  The backend does not implement collateral forfeiture, customer reimbursement,
+  or automatic account bans. These unresolved procedures block a live-money
+  pilot; do not promise an automatic refund or guarantee.
 - Handover OTP: Wrong OTP × 5 → handover endpoint locks; admin unlocks.
 - Payment timeout: no payment within `PAYMENT_TIMEOUT_MINUTES` (30) of
   price approval → order auto-returns to `open`, helper cleared, both
@@ -163,12 +166,12 @@ edited in `/admin/` (e.g. helper block at 3 problems, customer block at 3,
 min orders before enforcement 1). The pilot's job is to find the sweet
 spot; expect these numbers to move. Admins can always unblock manually.
 
-**Helper Collateral (the advance-payment guard, D12).** Helpers maintain a
-refundable security balance (₹200). A helper can only accept an order if
-`uncommitted_collateral >= estimated_total`. If a helper receives customer
-advance money and absconds/ghosts, the customer is immediately reimbursed
-from this collateral, and the helper's verified SASTRA student account is
-permanently banned and reported to campus authorities.
+**Helper Collateral (the advance-payment guard, D12).** The API checks a
+staff-maintained integer balance before a helper accepts an order:
+`uncommitted_collateral >= estimated_total`. This is not a custody ledger:
+the backend has no deposit-collection, forfeiture, or reimbursement flow.
+Any customer remedy for ghosting needs an owner-defined, verified operating
+procedure before the pilot handles real money.
 
 ## 8. What NOT to build (pilot)
 

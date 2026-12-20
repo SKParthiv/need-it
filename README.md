@@ -2,8 +2,10 @@
 
 Campus errand app. A student posts what they need from outside campus; a
 verified student helper going out anyway picks it up and hands it over at a
-campus pickup point. Money is held safely and only released when both sides
-confirm the handover.
+campus pickup point. In the pilot, the customer pays the helper directly by
+UPI; the app records payment attestations and checks a staff-maintained
+collateral balance, but it does not hold funds or automate reimbursement.
+Live-money testing is blocked until the owner verifies a customer-remedy process.
 
 **One repo, three surfaces. Read this before you push anything.**
 
@@ -15,7 +17,7 @@ confirm the handover.
 
 ```
 need-it/
-├── apps/mobile/     # the product — Expo + React Native (TypeScript)
+├── apps/mobile/     # planned Expo + React Native app; only Android shell exists
 ├── web/             # company website — Vite + React + Tailwind
 ├── backend/         # the API — Django + DRF + Postgres
 └── docs/            # the contract — PRD, design brief, state machine
@@ -23,7 +25,7 @@ need-it/
 
 | Surface | Path | Stack | Owner |
 |---|---|---|---|
-| Mobile app | `apps/mobile/` | Expo / React Native / TS | **Frontend dev** |
+| Mobile app | `apps/mobile/` | Expo / React Native / TS (source not yet present) | **Frontend dev** |
 | Website | `web/` | Vite / React / Tailwind | **Frontend dev** |
 | API + state machine | `backend/` | Django / DRF / Postgres | **Backend founder** |
 | Product contract | `docs/` | Markdown / PDF | everyone, together |
@@ -57,17 +59,22 @@ You own the truth.
 1. **Never commit `node_modules/`, `dist/`, build output, or `.idea/`.** Gitignored; if one slips through, purge before pushing.
 2. **Never commit secrets.** No keys, tokens, or `.env` — use `.env.example`.
 3. **Keep it small.** A fresh clone is megabytes. Dependencies are installed, not stored.
-4. **Pull before you push.** Sync with `main` first so merges stay clean.
+4. **Use a short-lived branch from `main`.** Do not push task work directly to `main`.
 5. **Change the contract together.** Status names, API shapes, payment flow — discuss before coding.
 
 ## Quick start
 
 ```bash
-# Mobile
-cd apps/mobile && npx expo install && npx expo start
-# Web
-cd web && npm install && npm run dev
-# Backend
+# Mobile source is not present yet; see docs/local-development.md before setup.
+# Web (in a separate terminal)
+cd web
+npm ci
+npm run dev
+```
+
+In another terminal:
+
+```bash
 cd backend && pip install -r requirements.txt && python manage.py runserver
 ```
 
@@ -76,5 +83,24 @@ procedure, see [`docs/local-development.md`](docs/local-development.md).
 
 ## Contributing
 
-New to GitHub or pushing code here? **Start with the pinned "Contributing" issue**
-— it has the exact safe steps (fork → branch → fetch → pull → push → PR).
+Read [`AGENTS.md`](AGENTS.md) first. Start each task from the latest `main`
+on a short-lived branch; use `fix/<topic>` for fixes. Open a PR targeting
+`main`, keep it to one feature or fix, and wait for both CI checks before
+merge. Use [`docs/userflow-v2.md`](docs/userflow-v2.md) as the current client
+contract.
+
+To move existing work onto this flow, keep the old branch intact. Commit the
+scoped changes there, then create a fresh branch from `origin/main` and
+cherry-pick only the relevant commit or commits:
+
+```bash
+git fetch origin
+git switch -c fix/<topic> origin/main
+git cherry-pick <scoped-commit>
+git push -u origin fix/<topic>
+```
+
+Review the new branch diff, run the checks in
+[`docs/local-development.md`](docs/local-development.md), then open its PR
+against `main`. For mixed commits, cherry-pick only the scoped commits; do not
+carry unrelated changes into the new branch.

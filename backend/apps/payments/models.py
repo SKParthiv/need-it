@@ -5,7 +5,7 @@ from django.db import models
 class PaymentStatus(models.TextChoices):
     NONE = "none", "None"
     PENDING = "pending", "Pending"
-    HELD = "held", "Held"          # money captured, escrowed — unlocks 'purchased'
+    HELD = "held", "Held"          # provider-specific confirmation; manual mode is attestation only
     RELEASED = "released", "Released"  # settled to helper after handover
     FAILED = "failed", "Failed"
     REFUNDED = "refunded", "Refunded"

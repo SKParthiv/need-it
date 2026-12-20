@@ -45,8 +45,10 @@ call after that.
 
 ## The invariants (enforced in code, tested)
 
-1. **Escrow gate** — an order becomes `purchased` only when its payment is
-   `held`. The helper never fronts cash.
+1. **Payment-receipt gate** — an order becomes `purchased` only when its
+   payment is `held`. With the pilot's `manual` provider, `held` records
+   customer/helper attestations about a direct UPI transfer; Need It does not
+   custody those funds.
 2. **Guarded transitions** — every status move is a guarded UPDATE checking the
    expected current status; zero rows affected = conflict, not silent success.
 3. **One helper** — accept is atomic; a second accept gets a 409.
@@ -65,15 +67,17 @@ call after that.
 The state machine never touches a gateway directly. It calls the `PaymentProvider`
 interface (`apps/payments/providers.py`); `PAYMENT_PROVIDER` picks the mode.
 
-- **`manual`** (`advance_upi`, pilot active mode per D12) — Direct Advance UPI
-  backed by Helper Collateral. The backend composes a universal `upi://pay` deep
-  link and dynamic QR code; customer pays helper directly in advance; helper
-  confirms receipt; helper collateral guarantees customer against ghosting.
-  Platform touches zero money and charges ₹0 commission.
+- **`manual`** (`advance_upi`, documented pilot mode per D12) — Direct Advance
+  UPI. The backend composes a universal `upi://pay` deep link; the customer
+  pays the helper outside the platform, and both sides attest in the app.
+  `held` is not platform custody. Collateral is a staff-maintained balance,
+  not a payment or reimbursement system. No automated collateral forfeiture
+  or customer reimbursement is implemented.
 - **`razorpay_base`** (D9) — Merchant of record on a BASE Razorpay account:
   `/pay` creates a Razorpay Payment Link into the platform account; the
-  **signed webhook** is the only thing that marks money `held`. Available as an
-  alternate provider for off-campus expansion.
+  **signed webhook** is the only thing that marks money `held`. Do not enable
+  it for the pilot without a separate product, compliance, and operations
+  decision.
 - **`razorpay_route`** (stub) — True gateway escrow. Blocked by RBI's PA
   guidelines (₹40L domestic turnover, enforced Jan 1 2026) — the stub is the
   marked seam for that future.
@@ -105,18 +109,19 @@ thin; the server stays the only brain.
 6. **Delete before adding.** Lean is a subtraction discipline. A screen or
    endpoint with no pilot job gets cut, not hidden.
 
-## Scaling & load balancing — why it already works
+## Scaling characteristics and limits
 
-- **Stateless API.** Token auth (no session store), uploads go straight to
-  Cloudinary, no in-process caches. Any instance can answer any request, so 2+
-  instances behind a load balancer works with **zero code change** — the shared
-  state lives entirely in Postgres (Neon), which is the first real bottleneck,
-  not the app servers.
-- **Request economics.** N online users generate ≈ N × (12 orders-polls +
-  4 notification-polls) = **N × 16 req/min**. 200 users ≈ 53 rps only if every
-  single user is online at once; at a realistic 10–15 % concurrency it is
-  5–8 rps — trivially inside free tier. This math is why polling beats
-  websockets until thousands of concurrent users.
-- **Upgrade path, in order:** Render Starter ($7, removes sleep) → second
-  instance (works today as-is) → Neon paid when DB storage/CPU pinches →
-  ETag on the feed → read replicas. Only knobs change; the shape doesn't.
+- **Scale-out shape.** API requests use shared PostgreSQL state and signed
+  uploads go directly to Cloudinary, so the application is designed to avoid
+  per-instance business state. This does not establish that the current
+  Render/Neon plans, connection budgets, or deployment configuration support
+  multiple instances at a given load.
+- **Request economics are estimates, not capacity evidence.** Polling at
+  12 order reads and 4 notification reads per user per minute would produce
+  `16 × concurrent users` requests per minute before chat traffic and other
+  actions. No load test or production latency/error measurements currently
+  establish a safe user count or prove that this fits a free plan.
+- **Scaling decisions:** first measure API latency/errors, database CPU and
+  connections, and polling volume at the intended pilot cohort. Change hosting,
+  add instances, indexes, caching, or replicas only after a measured bottleneck
+  and verified provider limits/budget.

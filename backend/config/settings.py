@@ -134,8 +134,8 @@ PROHIBITED_ITEMS = [
     if item.strip()
 ]
 
-# --- Payments: which escrow provider is active ---
-# 'manual' (pilot: record confirmations) or 'razorpay' (real escrow via Route).
+# --- Payments: which provider mode is active ---
+# 'manual' (pilot: record direct-UPI attestations) or a gateway provider.
 PAYMENT_PROVIDER = os.environ.get("PAYMENT_PROVIDER", "manual")
 RAZORPAY_KEY_ID = os.environ.get("RAZORPAY_KEY_ID", "")
 RAZORPAY_KEY_SECRET = os.environ.get("RAZORPAY_KEY_SECRET", "")
