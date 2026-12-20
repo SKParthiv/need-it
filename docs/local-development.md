@@ -45,8 +45,12 @@ npx tsc --noEmit
 npm run build
 ```
 
-CI runs the same backend suite in **production config** (DEBUG=false,
-Postgres) on every PR — green local + green CI = mergeable.
+Backend CI runs Django checks, migration drift checks, and tests against
+ephemeral PostgreSQL 16; Web CI runs `npm ci`, TypeScript, and the production
+build on every pull request and push to `main`. `main` remains unprotected
+until the owner configures required checks; see
+[`deployment-lifecycle.md`](deployment-lifecycle.md) for branch protection
+and the manual, commit-pinned Render deploy process.
 
 ## Smoke flow (the whole business in 8 steps)
 

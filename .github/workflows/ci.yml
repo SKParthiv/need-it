@@ -3,9 +3,10 @@ name: Web CI
 on:
   push:
     branches: [main]
-    paths: ["web/**", ".github/workflows/ci.yml", "docs/**"]
   pull_request:
-    paths: ["web/**", ".github/workflows/ci.yml", "docs/**"]
+
+permissions:
+  contents: read
 
 jobs:
   web:

@@ -12,8 +12,10 @@ jobs, limits, and incidents. Historical long-forms live in git history.
    `{"status":"ok"}`.
 3. **Remove `ADMIN_EMAIL` / `ADMIN_PASSWORD`** from Render after the superuser
    is confirmed at `/admin/`.
-4. **GitHub repo secret** `RENDER_DEPLOY_HOOK_URL` = Render service → Settings
-   → Deploy Hook. From then on, push → green Backend CI → auto-deploy.
+4. **When production is approved**, create GitHub `production` environment,
+   add a trusted required reviewer, then store `RENDER_DEPLOY_HOOK_URL` there
+   from Render service Settings > Deploy Hook. See
+   `deployment-lifecycle.md` for owner setup and release steps.
 5. **Cloudflare Pages** → Workers & Pages → Create → Pages → Connect to Git →
    repo, root `web`, framework Vite, build `npm run build`, output `dist`.
    Set the three `VITE_*` vars below, then add the Pages URL to
@@ -46,8 +48,12 @@ jobs, limits, and incidents. Historical long-forms live in git history.
 
 ## Every deploy after that
 
-Push to main. Backend CI green → production updates itself in ~2 min.
-CI red → nothing deploys; fix main, don't force it.
+Both CI workflows must pass before a PR can merge to protected `main`. Render
+API deployment is manual: use GitHub Actions > **Deploy** on `main`, approve
+the `production` environment, then verify the deployed SHA and
+`/api/health/` in Render. The hook pins the deploy to the workflow's commit.
+Cloudflare Pages remains separate and may deploy from `main` through its Git
+integration. See `deployment-lifecycle.md` for settings and rollback.
 
 ## Recurring jobs
 
