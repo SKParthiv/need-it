@@ -2,21 +2,30 @@ name: Backend CI
 
 on:
   pull_request:
-    paths:
-      - "backend/**"
-      - "docs/**"
-      - ".github/workflows/backend-ci.yml"
   push:
     branches:
       - main
-    paths:
-      - "backend/**"
-      - "docs/**"
-      - ".github/workflows/backend-ci.yml"
+
+permissions:
+  contents: read
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: needit
+          POSTGRES_USER: needit
+          POSTGRES_PASSWORD: ci-only-not-a-real-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U needit -d needit"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     defaults:
       run:
         working-directory: backend
@@ -25,6 +34,12 @@ jobs:
       DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
       DJANGO_DEBUG: "false"
       PAYMENT_PROVIDER: manual
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: needit
+      POSTGRES_USER: needit
+      POSTGRES_PASSWORD: ci-only-not-a-real-password
+      POSTGRES_SSLMODE: disable
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
