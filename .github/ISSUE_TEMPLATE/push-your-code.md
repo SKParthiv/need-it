@@ -8,40 +8,58 @@ assignees: ""
 
 # Landing your app code without breaking anything
 
-Your work lives in `apps/mobile/`. Follow this and the merge will be clean.
+The Expo/React Native source is not present yet. Follow this workflow for
+changes to the current web client or future mobile source.
 
 ## 1. Sync first (always)
 ```bash
-git checkout main
-git fetch upstream && git merge upstream/main
+git switch main
+git pull --ff-only origin main
+git switch -c feature/short-topic
 ```
 
-## 2. Put your code in the right place
+Use short-lived `feature/<topic>`, `fix/<topic>`, or `ops/<topic>` branches.
+Do not push directly to `main`, force-push, or create long-lived `develop`,
+`release`, or `staging` branches without a separate decision.
+
+## 2. Convert existing work safely
+
+For an existing PR, keep its branch and focused scope when possible. Update it
+from the latest `main` with GitHub's **Update branch** button or merge the
+latest remote into your feature branch (`origin/main` for a direct branch,
+`upstream/main` for a fork), then push normally. Do not force-push or rewrite
+shared history. If the branch mixes unrelated work, create a clean branch from
+current `main`, cherry-pick only the commits for this PR, verify the diff and
+checks, and close the old PR only after the replacement is ready for review.
+
+## 3. Put your code in the right place
 - App source → `apps/mobile/`
 - Website source → `web/`
 - Nothing loose at the repo root.
 
-## 3. Clean before commit — this is the big one
+## 4. Clean before commit — this is the big one
 Delete these from your working copy **before** `git add`; they must never be committed:
 ```
 node_modules/     dist/     .expo/     .idea/     .env
 ```
 `git status` should show only real source files. If you see thousands of files, stop.
 
-## 4. Tests
-- Type-check passes: `cd apps/mobile && npx tsc --noEmit`
-- Add/adjust a test for any new logic. (See `backend/apps/orders/tests.py` for the bar.)
+## 5. Tests
+- For web changes, run `npm ci`, `npx tsc --noEmit`, and `npm run build` in `web/`.
+- The Expo/React Native source is not present yet; do not claim mobile builds passed.
+- Add or adjust tests for new behavior. See `docs/local-development.md`.
 
-## 5. Commit & PR
+## 6. Commit & PR
 ```bash
-git checkout -b add-app
 git add apps/mobile web
-git commit -m "Add mobile app + website"
-git push origin add-app
+git commit -m "Describe one focused change"
+git push origin feature/short-topic
 ```
-Open a PR. Done — review, then merge.
+Open a pull request into `main`. Never push directly to `main`.
 
-## ⚠️ One thing to align on first
-The payment flow in the app copy ("scan store UPI QR, pay cashier directly") does NOT
-match the product's escrow model (money held, released on handover). Don't build more
-payment UI until we settle this — flagging here so it's not lost.
+## Current pilot contract
+
+The pilot uses direct advance UPI to the helper, helper collateral, and OTP
+handover. Do not add payment-gateway, commission, seed-account, or client-side
+authorization flows. Read `docs/userflow-v2.md` and `docs/decisions.md` before
+changing payment or trust UI.
