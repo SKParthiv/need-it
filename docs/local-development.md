@@ -19,7 +19,7 @@ python manage.py runserver        # http://127.0.0.1:8000
 
 # web client (second terminal)
 cd web
-npm install
+npm ci
 Copy-Item .env.example .env       # optionally set VITE_GOOGLE_CLIENT_ID
 npm run dev                       # http://localhost:3000
 ```
@@ -28,42 +28,87 @@ SQLite is the local default (no Postgres install needed). To test against
 real Postgres: `docker compose -f backend/docker-compose.local.yml up postgres`
 and set the `POSTGRES_*` vars in `backend/.env`.
 
-Accounts: real SASTRA Google sign-in only (no seeded users — the seed script
-was removed). For local sign-in, add `http://localhost:3000` to the OAuth
-client's JavaScript origins in Google Cloud Console. Backend tests create
-their own throwaway users.
+Accounts: use real SASTRA Google sign-in for manual flows. There are no seeded
+or shared demo accounts. For local sign-in, add `http://localhost:3000` to the
+OAuth client's JavaScript origins in Google Cloud Console. Backend tests
+create their own throwaway users in the test database.
 
 ## Verify before you push
 
 ```powershell
 cd backend
 python manage.py check
-python manage.py makemigrations --check   # model changed? commit the migration
-python manage.py test                     # the full suite (49 tests)
+python manage.py makemigrations --check --dry-run
+python manage.py test
 cd ..\web
+npm ci
 npx tsc --noEmit
 npm run build
 ```
 
-Backend CI runs Django checks, migration drift checks, and tests against
-ephemeral PostgreSQL 16; Web CI runs `npm ci`, TypeScript, and the production
-build on every pull request and push to `main`. `main` remains unprotected
-until the owner configures required checks; see
-[`deployment-lifecycle.md`](deployment-lifecycle.md) for branch protection
-and the manual, commit-pinned Render deploy process.
+Backend CI runs Django checks, migration drift checks, and tests against an
+ephemeral PostgreSQL 16 service. Local tests still use SQLite unless
+`POSTGRES_HOST` is set. Web CI runs `npm ci`, `npx tsc --noEmit`, and
+`npm run build`.
 
-## Smoke flow (the whole business in 8 steps)
+Both workflows run on every pull request and every push to `main`, without
+path filters. This keeps their check results available for branch protection
+on unrelated file changes. The `main` branch is still unprotected until the
+repository owner configures the approved checks; a green run alone is not
+merge approval. The manual Render deploy workflow cannot deploy until the
+owner creates the `production` GitHub environment and configures its secret.
+After setup, it checks both workflows for the exact commit. See
+[`deployment-lifecycle.md`](deployment-lifecycle.md) for branch protection,
+environment setup, dispatch, and rollback steps. Cloudflare Pages remains a
+separate deployment until web/API co-hosting is completed.
 
-With one customer + one helper account (seed script makes both):
+## Frontend branch and PR workflow
+
+1. Read `AGENTS.md`, `docs/userflow-v2.md`, `docs/state-machine.md`, and
+   `docs/api-reference.md` before changing a client flow.
+2. Start from the latest `main` and create a short-lived feature branch:
+   `git switch main`, `git pull --ff-only origin main`, then
+   `git switch -c feature/<short-topic>`. Use `feature/`, `fix/`, or `ops/`
+   according to the work.
+3. Keep the PR focused on one frontend feature or fix. Render API state; do
+   not create mock production data, client-side authorization, or duplicate
+   backend business rules.
+4. For web changes, run `npm ci`, `npx tsc --noEmit`, and `npm run build`
+   from `web/`. For backend or contract changes, run the backend checks too.
+5. Check `git status --short` before pushing. Do not include `.env`,
+   `node_modules/`, `dist/`, build output, credentials, or real personal data.
+6. Open a PR from the feature branch into `main`. Add screenshots for visible
+   UI changes and list the exact checks you ran. Both `test` and `web` checks
+   run on every PR. Do not push directly to `main`, force-push, or create
+   long-lived `develop`, `release`, or `staging` branches without a separate
+   decision.
+
+### Moving an existing PR to the current branch flow
+
+Keep the existing PR branch and focused change when possible. Update it with
+GitHub's **Update branch** button, or merge the latest `main` into the feature
+branch and push normally. Do not rewrite shared history or force-push. If the
+existing branch mixes unrelated work, create a clean branch from current
+`main`, cherry-pick only the commits that belong to the PR, verify its diff and
+checks, and close the old PR only after the replacement is ready for review.
+
+## Smoke flow
+
+Use two authorized SASTRA test accounts. Do not send real money during a
+local or staging smoke test unless the owner has approved a controlled
+procedure. Before the helper accepts, an authorized admin must provision
+enough helper collateral for the test order.
 
 1. Customer creates an order with ≥1 item.
 2. Helper accepts it; a second helper gets a 409.
 3. Helper proposes actual prices; customer approves every available item.
-4. Customer pays with a fee inside ₹20–50 (out-of-range → 400).
-5. Both confirm payment → payment becomes `held`.
-6. Helper marks purchased (fails loudly if payment isn't held — that's the escrow gate).
-7. Both confirm handover → `completed` + payment `released`.
-8. Separately: cancel an order with a pending/held payment → `refunded`.
+4. Customer opens the in-chat UPI payment card and records that payment was
+   sent.
+5. Helper confirms receipt; payment becomes `held`.
+6. Helper marks purchased; the OTP is returned only to the customer.
+7. Customer shows the OTP; helper enters it; the order completes and payment
+   is released.
+8. Both sides rate the completed order.
 
 ## Testing on your phone / another laptop (LAN)
 
@@ -83,7 +128,8 @@ Servers already listen on all interfaces (`runserver 0.0.0.0:8000`, Vite
 
 ## The mobile app
 
-`apps/mobile/` currently contains only the Android native shell — the
-Expo/React Native source is not in this repo yet (tracked in TODO.md).
-Once it lands: `cd apps/mobile; npm install; npx expo start`, point its API
-base URL at the running backend, and repeat the smoke flow.
+`apps/mobile/` currently contains only the Android native shell. The
+Expo/React Native source and package manifest are not present, so the Expo
+commands are not runnable yet. Once the source lands, document its package
+manager and exact Android/iOS build commands here before asking contributors
+to use them.

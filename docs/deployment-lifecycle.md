@@ -15,13 +15,24 @@ consolidation is completed.
      PostgreSQL 16.
    - `web` — `npm ci`, TypeScript check, and production build.
 4. Merge only after both checks pass and review comments are resolved. Do not
-   push directly to `main`, force-push, or delete the protected branch.
+   push directly to `main` or force-push. Branch protection is not configured
+   yet; see repository-owner setup below.
 5. Use short-lived branches; do not create `develop`, `release`, or `staging`
    branches without a real staging environment and a separate decision.
 
 Both CI workflows run for every pull request and every push to `main`; neither
 uses path filters. A docs-only or mobile-only change therefore still receives
 both check results for branch protection.
+
+### Moving existing work to this flow
+
+Keep an existing focused PR branch when possible. Update it from the latest
+`main` with GitHub's **Update branch** button or merge the latest `main` into
+the feature branch, then push normally. Do not force-push or rewrite shared
+history. If the branch contains unrelated work, create a clean short-lived
+branch from the latest `main`, cherry-pick only the commits that belong to the
+PR, verify its diff and checks, and close the old PR only after the replacement
+is ready for review.
 
 ## Render API deployment
 
