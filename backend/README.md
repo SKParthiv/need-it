@@ -1,6 +1,6 @@
 # Need It — Backend
 
-Django + DRF + Postgres. Owns the order state machine and the escrow.
+Django + DRF + Postgres. Owns the order state machine and payment records.
 The app renders state; only this service decides it.
 
 ## The two rules that make it trustworthy
@@ -9,10 +9,12 @@ The app renders state; only this service decides it.
    row is still in the expected state (`UPDATE ... WHERE status=expected`, rows-
    affected checked). Two helpers tapping "accept" can't both win; an illegal
    transition can never be written. See `apps/orders/services.py`.
-2. **Money moves only through the provider interface.** `mark_purchased` is
-   gated on payment `HELD` — the helper never fronts cash, enforced in code.
-   `apps/payments/providers.py` has `ManualUPIProvider` (pilot) and
-   `RazorpayRouteProvider` (real escrow, flip `PAYMENT_PROVIDER` when KYC clears).
+2. **Payment state is provider-specific.** `mark_purchased` is gated on
+   payment `HELD`. In pilot `manual` mode, the customer pays the helper
+   directly outside Need It and the app records both parties' attestations;
+   Need It does not hold or move that money. `RazorpayBaseProvider` is a
+   separate merchant-of-record path; `RazorpayRouteProvider` is only a stub.
+   Do not enable either gateway path without a separate decision.
 
 ## Setup
 
@@ -44,7 +46,7 @@ same guide.
 | App | State |
 |---|---|
 | `orders` | state machine + guarded transitions — **done, tested** |
-| `payments` | escrow abstraction + manual provider + webhook skeleton — **done, tested** (razorpay = stubs) |
+| `payments` | provider abstraction + manual UPI attestation + webhook skeleton — **done, tested** (Route is a stub) |
 | `users` | custom user model, registration, verification, and token auth |
 | `chat` | polling messages, URL-only photo references, completed-order read-only mode |
 

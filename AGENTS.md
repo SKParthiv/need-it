@@ -28,15 +28,16 @@ contract. Read this file BEFORE writing any code.
   or client-side-only admin checks. Auth is decided by the backend
   (`/api/auth/`, Google OAuth). The frontend renders what the server
   says — it never grants access by itself.
-- Admin actions live in Django `/admin/`. Do NOT build a custom admin
-  frontend (userflow-v2 §8).
+- Admin actions require server-side staff authorization. The current pilot
+  contract allows the authenticated `/app/admin` staff UI and Django
+  `/admin/`; do NOT build unauthenticated admin or client-only authorization.
 
 ## 3. The docs are the contract — read them first
 
 - `docs/userflow-v2.md` — **the master contract** (actors, auth, order
   spine, payment card payload, trust, do-NOT-build list).
 - `docs/state-machine.md` — order + payment states; the server owns them.
-- `docs/decisions.md` — why things are the way they are (D1–D11). If you
+- `docs/decisions.md` — why things are the way they are (D1 onward). If you
   change a decision, update the register in the same PR.
 - `docs/api-reference.md` — endpoint table.
 - If code and docs disagree, the **deployed backend** is truth — then fix
@@ -55,10 +56,9 @@ contract. Read this file BEFORE writing any code.
 ## 5. Pilot scope (what NOT to build)
 
 The do-not-build list in userflow-v2 §8 is law: no commission/gateway UI,
-no custom admin frontend, no shops module, no COD. Money mode (D9):
-merchant of record via Razorpay payment links (`PAYMENT_PROVIDER` env;
-`manual` direct-UPI is the demo fallback); true splits (Route) are
-deferred per D4. New external services (another console, another quota)
-need a decisions.md entry FIRST — the pilot runs on Django + Postgres +
-Cloudinary + Google OAuth + Razorpay (base account) and nothing else
-without a founder decision.
+no shops module, no COD, and no unauthenticated admin bypasses. Money mode
+is D12: direct advance UPI to the helper with helper collateral; the platform
+does not collect or hold customer money. New external services (another
+console, another quota) need a decisions.md entry FIRST — the pilot runs on
+Django + Postgres + Cloudinary + Google OAuth and nothing else without a
+founder decision.

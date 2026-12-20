@@ -1,5 +1,5 @@
 """
-All state changes go through here. The rule that makes the escrow trustworthy:
+All state changes go through here. The rule that makes transitions reliable:
 a transition only succeeds if the DB row is still in the state we think it is.
 We do that with a guarded UPDATE that checks rows-affected — so two people
 acting at once can never both win, and an illegal transition can never write.
@@ -93,8 +93,9 @@ def release(request_id, actor):
 
 def mark_purchased(request_id, actor):
     """
-    ESCROW GATE: an order can only move to PURCHASED once money is HELD.
-    The helper never fronts cash — this is enforced here, not in the UI.
+    PAYMENT-RECEIPT GATE: an order can only move to PURCHASED once payment is
+    HELD. In manual UPI mode this is a pair of app attestations, not platform
+    custody of funds.
     """
     from apps.payments.models import Payment, PaymentStatus
     request = Request.objects.get(pk=request_id)

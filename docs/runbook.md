@@ -12,13 +12,14 @@ jobs, limits, and incidents. Historical long-forms live in git history.
    `{"status":"ok"}`.
 3. **Remove `ADMIN_EMAIL` / `ADMIN_PASSWORD`** from Render after the superuser
    is confirmed at `/admin/`.
-4. **When production is approved**, create GitHub `production` environment,
+4. **When production is approved**, create the GitHub `production` environment,
    add a trusted required reviewer, then store `RENDER_DEPLOY_HOOK_URL` there
-   from Render service Settings > Deploy Hook. See
-   `deployment-lifecycle.md` for owner setup and release steps.
+   from Render service → Settings → Deploy Hook. The manual workflow checks
+   Backend CI and Web CI for the exact commit before it deploys. See
+   `deployment-lifecycle.md` for owner setup.
 5. **Cloudflare Pages** → Workers & Pages → Create → Pages → Connect to Git →
    repo, root `web`, framework Vite, build `npm run build`, output `dist`.
-   Set the three `VITE_*` vars below, then add the Pages URL to
+   Set the two `VITE_*` vars below, then add the Pages URL to
    `CORS_ALLOWED_ORIGINS` on Render and to Google JS origins.
 6. **Google Cloud** → OAuth consent screen (External, publish it) → Web client
    ID with JS origins: Pages URL, `http://localhost:3000`. Client ID goes to
@@ -35,25 +36,25 @@ jobs, limits, and incidents. Historical long-forms live in git history.
 | `POSTGRES_HOST/DB/USER/PASSWORD` | from Neon (SSL is automatic) |
 | `GOOGLE_CLIENT_ID` | from step 6 |
 | `CLOUDINARY_CLOUD_NAME/API_KEY/API_SECRET` | photos; without them photo uploads 503, flows still work |
-| `RAZORPAY_KEY_ID/KEY_SECRET` + `PAYMENT_PROVIDER=razorpay_base` | when the base account KYC lands; until then `manual` mode |
-| `RAZORPAY_WEBHOOK_SECRET` | Razorpay dashboard → webhooks → `https://<domain>/api/webhooks/payment/`, event `payment_link.paid` |
+| `PAYMENT_PROVIDER` | `manual` for the documented pilot; it records direct-UPI attestations and does not hold or move funds |
+| Razorpay keys and webhook secret | Not required for the pilot; do not enable `razorpay_base` without a separate approval and operational plan |
 | `ADMIN_EMAIL/ADMIN_PASSWORD` | first build only, then delete |
 | `SENDGRID_API_KEY/DEFAULT_FROM_EMAIL` | optional (password-register emails only) |
 
 | Pages env var | Value |
 | --- | --- |
-| `VITE_API_URL` | `https://<render-domain>/api` |
+| `VITE_API_URL` | `https://<render-domain>` (API origin; client appends `/api`) |
 | `VITE_GOOGLE_CLIENT_ID` | same client ID |
-| `VITE_GOOGLE_CLIENT_ID` | Google Identity Services client ID for Workspace sign-in |
 
 ## Every deploy after that
 
 Both CI workflows must pass before a PR can merge to protected `main`. Render
-API deployment is manual: use GitHub Actions > **Deploy** on `main`, approve
+API deployment is manual: use GitHub Actions → **Deploy** on `main`, approve
 the `production` environment, then verify the deployed SHA and
 `/api/health/` in Render. The hook pins the deploy to the workflow's commit.
-Cloudflare Pages remains separate and may deploy from `main` through its Git
-integration. See `deployment-lifecycle.md` for settings and rollback.
+Cloudflare Pages remains separate and may deploy from `main` automatically
+through its Git integration. For settings and rollback, see
+`deployment-lifecycle.md`.
 
 ## Recurring jobs
 
@@ -75,8 +76,11 @@ integration. See `deployment-lifecycle.md` for settings and rollback.
 | Neon storage | 0.5 GB | writes fail | prune old rows; $19/mo |
 | SendGrid | 100 emails/day | register emails stop | irrelevant once everyone uses Google sign-in |
 
-Capacity: 200 active users fits everything. At ~1000, upgrade Render first,
-then Neon.
+**Capacity is unmeasured.** The repository has no production load-test result
+that supports a user-count limit or confirms free-tier capacity. Use a small,
+invited closed-pilot cohort only after the release gates pass. Record p95 API
+latency, error rate, database CPU/connections, and request volume; set or raise
+cohort limits only from observed measurements and verified provider quotas.
 
 ## Incident cookbook
 

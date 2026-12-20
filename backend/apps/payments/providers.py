@@ -1,9 +1,10 @@
 """
 The payment provider abstraction. The order state machine never talks to a
 gateway directly — it calls this interface, and the active provider is chosen
-by PAYMENT_PROVIDER in settings. Demos run on ManualUPIProvider; production
-runs the merchant-of-record provider (platform collects, founders settle
-payouts). True escrow (Razorpay Route) is RBI turnover-gated — see
+by PAYMENT_PROVIDER in settings. The documented pilot uses ManualUPIProvider:
+money moves directly between customer and helper outside the platform. The
+merchant-of-record provider is a separate mode; verify deployment settings
+before assuming which provider is active. Razorpay Route is a stub — see
 docs/decisions.md.
 """
 from django.conf import settings
