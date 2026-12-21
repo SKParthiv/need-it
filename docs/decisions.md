@@ -6,6 +6,82 @@ successor — because the reasoning is the valuable part.
 
 ---
 
+## D15 — Confirmed product flow and payment feasibility gates (2026-12-21)
+
+**Decision:** Record the following as confirmed product intent, not shipped
+behavior or live-pilot authorization:
+
+1. Helpers receive tag-based recommendations. Tags rank recommendations only;
+   they do not gate chat or acceptance.
+2. Chat is allowed only between a customer and a helper eligible to accept
+   that customer's open request. The same conversation continues after
+   acceptance.
+3. Helper acceptance requires the request amount to be strictly below the
+   helper's registered collateral balance. Platform-held collateral at helper
+   registration is the product direction. Funding, segregation, custody,
+   verification, reconciliation, release, forfeiture, customer remedies, and
+   multi-order reservation rules remain open; do not implement or use live
+   until a viable legal and operational design is approved.
+4. The helper posts purchase proof in chat before the customer pays for the
+   goods. Provider-managed marketplace settlement may be considered only if
+   the provider confirms account, use-case, and operational eligibility.
+   Otherwise the helper's QR/direct payment is an off-platform, non-escrow
+   fallback. A QR is a payment route, not escrow; without trusted provider
+   status, the app cannot call the transfer verified.
+5. Customer-proposed helper commission is separate from goods payment and
+   platform collateral. The customer proposes the amount; whether the helper
+   sees a structured commission proposal remains undecided. The customer pays
+   the helper, the helper attests receipt, then the OTP becomes available for
+   handover. An attestation is not provider verification.
+6. No payment provider or new service is selected. Zero budget and the
+   existing no-new-service-without-a-decision rule remain. No payment,
+   custody, or live-pilot implementation is authorized by this decision.
+
+**Why:** The confirmed sequence separates three distinct concerns that D12
+combined or treated as staff-maintained data: helper collateral, customer
+payment for goods, and helper commission. Product-provider feasibility is
+specific to provider and account eligibility, and none of the researched
+options is confirmed for this project.
+
+**Research and limits:**
+
+- [RBI Master Direction on Regulation of Payment Aggregators](https://www.rbi.org.in/Scripts/BS_ViewMasDirections.aspx?id=12896)
+  (updated 2026-11-11) sets authorization, capital/net-worth, permitted
+  escrow-flow, merchant-due-diligence, reconciliation, dispute, refund, and
+  grievance requirements for non-bank PAs; it says PA business shall not
+  carry out marketplace business. This is not authorization for Need It to
+  operate a PA or to use PA escrow for helper collateral.
+- [Razorpay Route](https://razorpay.com/docs/payments/route/) documents
+  linked-account marketplace settlement and provider-specific eligibility,
+  currently listing domestic turnover above ₹40 lakh or export turnover
+  above ₹5 lakh plus payer-payee transparency. Need It's eligibility is not
+  confirmed.
+- [Cashfree Easy Split overview](https://www.cashfree.com/docs/payments/split/overview)
+  and [FAQ](https://www.cashfree.com/docs/help/easy-split/faqs/faqs) describe
+  vendor onboarding, payment splits, settlements, and refunds; production
+  enabling requires account-manager approval and vendor KYC/payment details.
+  The provider's delayed vendor settlement (up to 45 days per FAQ) is not a
+  pre-funded helper collateral deposit.
+- [NPCI UPI consolidated circular](https://www.npci.org.in/uploads/UPI_Consolidated_Circular_f9c023a0ef.pdf)
+  treats UPI QR as a payment address/route, not escrow. A QR screenshot or
+  helper statement without trusted provider confirmation remains an
+  attestation.
+
+**Implementation gap:** Current APIs require an assigned helper for chat,
+have no tag recommendation model, use a staff-maintained collateral number
+with a non-strict comparison, combine item cost and helper fee in one payment,
+and generate OTP at purchase. They do not implement purchase-proof payment,
+separate commission receipt, or platform-held collateral custody. See
+`userflow-v2.md`, `state-machine.md`, and `api-reference.md`.
+
+**Cost / gates:** No new provider, service, budget, or operational duty is
+approved. Before live use, define and approve a lawful custody model,
+merchant/provider eligibility, funds reconciliation and refunds, support and
+dispute ownership, and verified customer remedies. The feature remains
+blocked until those gates and the required API behavior are addressed.
+
+---
+
 ## D14 — Anonymized errand dataset pipeline for future AI (2026-10-19)
 
 **Decision:** Zero AI model execution in the pilot. The system focuses
@@ -46,7 +122,7 @@ maintain.
 
 ---
 
-## D12 — Pilot money v3: helper collateral + advance direct UPI (2026-10-19)
+## ~~D12 — Pilot money v3: helper collateral + advance direct UPI (2026-10-19)~~ → product direction superseded by D15 (2026-12-21)
 
 **Decision:** Platform touches zero money. Escrow and Merchant-of-Record (MoR)
 via payment links (D9) are replaced for the pilot by **Direct Advance UPI**

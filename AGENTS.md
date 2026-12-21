@@ -55,10 +55,12 @@ contract. Read this file BEFORE writing any code.
 
 ## 5. Pilot scope (what NOT to build)
 
-The do-not-build list in userflow-v2 §8 is law: no commission/gateway UI,
-no shops module, no COD, and no unauthenticated admin bypasses. Money mode
-is D12: direct advance UPI to the helper with helper collateral; the platform
-does not collect or hold customer money. New external services (another
-console, another quota) need a decisions.md entry FIRST — the pilot runs on
-Django + Postgres + Cloudinary + Google OAuth and nothing else without a
-founder decision.
+The do-not-build list in userflow-v2 §8 is law: no shops module, no COD, and
+no unauthenticated admin bypasses. D15 records platform-held helper collateral
+as product intent, but it is not implemented or approved for live use until a
+viable legal and operational custody design is approved. Customer goods
+payments and helper commission are separate from collateral; provider-managed
+settlement is unconfirmed, and QR/direct payment is not escrow. No provider or
+new external service is selected. Another console, quota, or service needs a
+decisions.md entry FIRST — the pilot runs on Django + Postgres + Cloudinary +
+Google OAuth and nothing else without a founder decision.

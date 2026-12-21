@@ -43,11 +43,15 @@ the hosting, database recovery, and customer-remedy gates below are verified.
   environment named `main - needit-api` without protection rules and with admin
   bypass enabled. No `production` environment exists, although the deploy
   workflow references `production`.
-- D12 uses direct advance UPI between customer and helper. The platform does
-  not custody or verify transferred funds. Staff-maintained collateral is not
-  a custody ledger, and the customer dispute/refund remedy is not implemented.
-  Do not describe it as a guarantee or use live money before the operating
-  remedy is defined and verified.
+- D15 records the confirmed target: platform-held helper collateral at
+  registration, tag-ranked recommendations, eligible pre-acceptance chat,
+  goods payment after purchase proof, and separate customer-proposed helper
+  commission before OTP. These are product requirements, not shipped
+  behavior. The current backend uses staff-maintained collateral, assigned-
+  helper chat, one combined payment, and OTP at purchase. It does not prove
+  custody or provider verification. Do not implement/use live until custody,
+  provider eligibility, reconciliation, refund/remedy, and operational gates
+  are approved and verified.
 - Budget is zero. No paid resources, new services, or provider migration may
   proceed without a founder decision.
 
@@ -66,7 +70,8 @@ the hosting, database recovery, and customer-remedy gates below are verified.
   `docs/api-reference.md`. Migrate only approved changes through a clean,
   focused PR, or leave the work parked and document its disposition.
 - Keep contributor workflow, deployment procedure, and product decisions
-  consistent. D12's missing remedy remains an explicit launch blocker.
+  consistent. D15's collateral custody, payment-provider feasibility, and
+  customer-remedy gates remain explicit launch blockers.
 
 **Dependencies:** None.
 
@@ -85,8 +90,14 @@ the hosting, database recovery, and customer-remedy gates below are verified.
 - Add the native Android app as the primary client. Keep iOS deferred and web
   retained.
 - Implement the agreed customer and helper journey: SASTRA sign-in, errands,
-  helper feed and acceptance, price evidence and approval, order chat, direct
-  UPI payment card, and customer-shown OTP handover.
+  tag-ranked helper recommendations, eligible pre-acceptance chat that
+  continues after acceptance, strict-below-collateral acceptance, purchase
+  proof, goods payment, separate customer-proposed helper commission, helper
+  receipt attestation, and customer-shown OTP handover.
+- Keep provider-managed settlement conditional on verified provider/account/
+  use-case eligibility. QR/direct helper payment is a non-escrow fallback.
+  Keep the platform-held collateral path blocked until its legal and
+  operational custody design is approved.
 - Keep order and payment state server-owned. Follow the APIs and exact states
   in the product and state-machine contracts; do not add gateway, COD, shops,
   or client-side authorization.
@@ -108,9 +119,12 @@ and response behavior must be confirmed before client integration.
 
 **Work**
 
-- Verify API behavior for the Android journey, including authorization,
-  concurrent acceptance, price approval, payment attestations, timeouts,
-  cancellation, and OTP handover.
+- Verify API behavior against the target Android journey, including
+  authorization, tag ranking, eligible pre-acceptance chat, strict collateral
+  comparison, purchase proof, separate goods and commission payments,
+  attestation versus provider verification, timeouts, cancellation, and OTP
+  availability. Do not treat current combined-payment behavior as satisfying
+  these requirements.
 - Keep migrations reviewable and run backend checks and tests against
   PostgreSQL. CI uses PostgreSQL 16; production recovery must be verified
   separately.
@@ -216,9 +230,10 @@ an owner/admin action, not contributor permission.
   process. Verify the app can operate against the recovered database.
 - Define support ownership, incident escalation, request-ID collection,
   account access, customer communications, and a safe way to pause new orders.
-- Define and verify the manual D12 customer remedy, including responsibility
-  for disputes and any off-platform refund. Do not imply that collateral
-  automatically reimburses customers.
+- Define and verify the customer remedy and operational ownership for helper
+  collateral, disputes, and any off-platform refund. Do not imply that
+  collateral automatically reimburses customers or that PA escrow is a
+  helper-collateral deposit.
 
 **Dependencies:** Phases 3, 5, and 6.
 
@@ -239,8 +254,10 @@ an owner/admin action, not contributor permission.
   customer and helper journeys defined by the product contract.
 - Monitor errors, order outcomes, disputes, support burden, and capacity.
   Pause activity if safety, recovery, or operating assumptions fail.
-- Do not add iOS, public access, payment custody, commission, or new services
-  as part of this gate.
+- Do not add iOS, public access, customer-funds custody, platform commission,
+  or new services as part of this gate. Platform-held helper collateral and
+  any provider-managed goods settlement remain blocked until their separate
+  legal, provider, and operational gates pass.
 
 **Dependencies:** Phases 1–7, including verified recovery and customer remedy,
 plus explicit founder approval. Passing CI or deploying successfully alone is
@@ -281,6 +298,7 @@ the required approval.
   target; configure trusted deployment approval and the protected secret.
 - [ ] Approve and observe manual deployment and rollback rehearsals. Do not
   enable Render auto-deploy as part of this roadmap.
-- [ ] Define and verify the D12 dispute and customer-remedy procedure.
+- [ ] Define and verify D15 collateral custody, provider eligibility,
+  dispute, and customer-remedy procedures.
 - [ ] Explicitly approve any closed pilot and live-money use only after all
   gates pass.

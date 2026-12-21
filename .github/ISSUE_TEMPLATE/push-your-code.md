@@ -59,7 +59,9 @@ Open a pull request into `main`. Never push directly to `main`.
 
 ## Current pilot contract
 
-The pilot uses direct advance UPI to the helper, helper collateral, and OTP
-handover. Do not add payment-gateway, commission, seed-account, or client-side
-authorization flows. Read `docs/userflow-v2.md` and `docs/decisions.md` before
-changing payment or trust UI.
+D15 records a product target with separate goods payment, helper commission,
+platform-held helper collateral, eligible customer-helper chat, and OTP
+handover. These requirements are not all implemented or approved for live use.
+Do not select a provider, add a new service, or treat a QR or app attestation
+as escrow or provider verification. Read `docs/userflow-v2.md` and
+`docs/decisions.md` before changing payment, collateral, chat, or trust flows.
