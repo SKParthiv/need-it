@@ -1,10 +1,10 @@
 # Need It — Order State Machine (the contract)
 
-This is the one page both founders build against. The backend enforces it
-(`backend/apps/orders/`), the app renders it. Nothing here changes without
-everyone agreeing.
+This page records current backend states and the confirmed product-flow gaps.
+The product target is in `userflow-v2.md` and D15 in `decisions.md`; do not
+read current state transitions as proof that the target flow is implemented.
 
-## Order states
+## Current order states
 
 `open → accepted → purchased → handed_over → completed`
 
@@ -14,9 +14,9 @@ everyone agreeing.
 
 | From | To | Trigger | Guard |
 |---|---|---|---|
-| open | accepted | Helper accepts | Atomic `UPDATE ... WHERE status='open'` + Helper collateral $\ge$ order total — exactly one helper wins; loser gets 409 |
+| open | accepted | Helper accepts | Atomic `UPDATE ... WHERE status='open'`; current guard compares a staff-maintained collateral balance minus other active expected totals with `expected_total`. Equality passes today. Product target requires eligible pre-acceptance chat/amount agreement and request amount strictly below registered collateral. |
 | accepted | open | Helper releases, **or** payment-timeout job fires | Only before purchase; helper is cleared, collateral uncommitted |
-| accepted | purchased | Helper marks purchased | **Gate: payment must be `held`** (advance received by helper) — helper never fronts cash |
+| accepted | purchased | Helper marks purchased | Current API gate: payment must be `held`. Manual mode records attestations; this is not proof of provider-verified payment or the D15 target sequence. |
 | accepted | cancelled | Customer cancels before purchase | Manual UPI records refund state only; it does not execute or verify an off-platform transfer |
 | purchased | handed_over | Helper enters the customer's 4-digit OTP | Single attestation — the customer SHOWS it, the helper ENTERS it |
 | purchased | cancelled | Customer cancels **with helper agreement** | Dispute path |
@@ -26,42 +26,39 @@ everyone agreeing.
 Any transition not in this table is impossible: the service layer rejects it,
 and the guarded write means a stale or double action can never corrupt state.
 
-## Payment sub-machine (parallel, gates the order machine)
+## Current payment sub-machine (parallel, gates the order machine)
 
 `none → pending → held → released` · `pending → failed` · `held → refunded`
 
-**Pilot semantics (D12): Helper Collateral + Advance Direct UPI.**
-After the customer approves actual shelf prices, the server posts a payment
-card with a universal UPI deep link (`upi://pay`) and dynamic QR code:
-1. Customer initiates transfer in FamPay/GPay/PhonePe/Paytm and taps "I've Sent Payment" (→ `pending`).
-2. Helper verifies the credit in their bank/UPI app and taps "Confirm Receipt"
-   (→ `held`, an application state based on party attestations; Need It does not
-   hold the funds).
-3. `held` payment unlocks `accepted → purchased` — the helper purchases items
-   at the store using the customer's advance money (helpers never front cash).
-4. Customer meets helper and shows the 4-digit OTP. Helper inputs the code:
-   payment flips to `released`, order is marked `completed`, and the helper's
-   committed collateral is released.
-5. The backend does not implement collateral forfeiture, customer
-   reimbursement, or automatic account bans. The D12 remedy is an unresolved
-   manual operating procedure and blocks a live-money pilot until verified.
-6. Zero commission in pilot (`PLATFORM_CUT_PER_ORDER=0`).
+Current implementation creates one payment record for item cost plus helper
+fee after price approval. With the `manual` provider, the customer and helper
+confirm separately and `held` records those attestations; it does not verify
+or custody the QR/UPI transfer. A provider-settled mode uses its provider's
+confirmation path. The current API gates `accepted → purchased` on `held`.
+
+The confirmed product target differs: the helper posts purchase proof first;
+the customer pays the goods cost after that proof; helper commission is a
+separate payment proposed by the customer (helper visibility remains
+undecided); the customer pays the commission; then the helper attests receipt
+and the OTP becomes available. Current order/payment states do not model these
+as separate events. Do not describe the target as implemented.
 
 | Payment event | Effect on order |
 |---|---|
-| `held` (both sides attest; manual UPI transfer is off-platform) | Unlocks `accepted → purchased` |
+| `held` (manual mode: both sides attest; provider mode: provider-specific confirmation) | Current API unlocks `accepted → purchased`; not the target product ordering |
 | `failed` | Order stays `accepted`; customer retries |
 | Timeout (no payment after price approval) | Order auto-releases to `open`, helper cleared, collateral released |
-| OTP confirmed | Release recorded → order `completed` |
-| Ghosting / flake after advance payment | No automated reimbursement path; owner-defined remedy required |
+| OTP confirmed | Current API records release and completes the order; whether funds move depends on provider mode |
+| Ghosting / flake after payment | No automatic customer reimbursement path; owner-defined remedy required |
 
 ## Money rules
 
-- Charge the **actual confirmed amount** (item cost + helper fee), never the expected-price guess.
+- Current API charges the actual item cost plus helper fee as one payment, never the expected-price guess. The target separates goods payment from helper commission.
 - Price approval is **evidence-based**: the helper attaches a shelf/receipt photo (`evidencePhotoUrl` on the item) when proposing a price; the customer approves what they can see. Photos upload straight to Cloudinary with a server-issued signature — our API never proxies bytes.
-- Direct advance payment: Customer pays helper directly via universal `upi://pay` deep link or dynamic QR. Helper shops only with customer's advance funds — helpers never front their own cash.
-- Helper collateral check: the API compares a staff-maintained balance with active order estimates. It does not verify custody or implement forfeiture/reimbursement.
-- Handover OTP = attestation. The code is born at `mark_purchased`, renders in the API **only to the customer**, and the helper entering it correctly means the items physically changed hands. 5 wrong codes lock the endpoint (founder unlocks via `/admin/`).
+- Target goods payment: customer pays after helper posts purchase proof. Provider-managed settlement is unconfirmed and depends on provider/account/use-case approval; otherwise direct QR/UPI is non-escrow and cannot be provider-verified by the app.
+- Target commission: customer proposes the helper's commission; helper visibility in a structured UI is undecided. Customer pays it separately, helper attests receipt, then OTP becomes available. No separate commission state or endpoint exists today.
+- Target collateral: platform holds helper collateral at registration; acceptance requires request amount strictly below that balance. This is not implemented. Funding, custody, segregation, verification, reconciliation, release, forfeiture, remedies, and multi-order reservation rules are open gates.
+- Current OTP behavior: code is created at `mark_purchased` and rendered only to the customer. This precedes the target commission-receipt gate and must not be presented as matching it. 5 wrong codes lock the endpoint (founder unlocks via `/admin/`).
 
 ## The three rules
 

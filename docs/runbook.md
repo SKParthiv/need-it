@@ -36,7 +36,7 @@ jobs, limits, and incidents. Historical long-forms live in git history.
 | `POSTGRES_HOST/DB/USER/PASSWORD` | from Neon (SSL is automatic) |
 | `GOOGLE_CLIENT_ID` | from step 6 |
 | `CLOUDINARY_CLOUD_NAME/API_KEY/API_SECRET` | photos; without them photo uploads 503, flows still work |
-| `PAYMENT_PROVIDER` | `manual` for the documented pilot; it records direct-UPI attestations and does not hold or move funds |
+| `PAYMENT_PROVIDER` | Code default is `manual`; it records direct-UPI attestations and does not hold or move funds. This is not provider verification, a confirmed D15 product choice, or proof of the deployed setting |
 | Razorpay keys and webhook secret | Not required for the pilot; do not enable `razorpay_base` without a separate approval and operational plan |
 | `ADMIN_EMAIL/ADMIN_PASSWORD` | first build only, then delete |
 | `SENDGRID_API_KEY/DEFAULT_FROM_EMAIL` | optional (password-register emails only) |

@@ -4,6 +4,11 @@ Base URL: `/api/`. Auth: `Authorization: Token <key>` on every endpoint
 except register/login/verify. JSON in, JSON out. Errors are
 `{"detail": "..."}` with a 4xx status.
 
+This reference describes current routes and behavior, not every confirmed
+product requirement. D15 in `decisions.md` and `userflow-v2.md` describe the
+target flow and identify gaps; no missing endpoint or behavior below should
+be inferred or treated as implemented.
+
 `GET /api/health/` is unauthenticated and returns `status`, deployed `version`,
 database status, and a timestamp. Every response includes an `X-Request-ID`
 header; include it when reporting a production failure.
@@ -31,38 +36,52 @@ Emails must match `COLLEGE_EMAIL_DOMAINS` (sastra.ac.in in production).
 
 | Method | Path | Who | Effect |
 | --- | --- | --- | --- |
-| GET | `feed/` | helper | open orders; also sweeps stale accepted (>30 min unpaid → back to open) |
+| GET | `feed/` | helper | open orders without tag-based ranking; also sweeps stale accepted (>30 min unpaid → back to open) |
 | GET | `requests/` | authed | my orders (as customer or helper) |
 | POST | `requests/create/` | customer | `{neededBy, pickupPoint, expectedTotal, isUrgent?, items:[{name, quantity, expectedPrice, notes?, alternativesAllowed?}]}` → `{request}` |
 | GET | `requests/<id>/` | participant | order detail with items + history |
-| POST | `requests/<id>/accept/` | helper | atomic lock; 409 if taken |
+| POST | `requests/<id>/accept/` | helper | atomic lock; 409 if taken. Current guard uses the staff-maintained collateral balance less other active requests' expected totals and permits equality. Product target requires request amount strictly below registered collateral; funding/custody and concurrent-order rules are not implemented/settled. |
 | POST | `requests/<id>/items/<item_id>/propose-price/` | helper | `{actualPrice, evidencePhotoUrl?}` — photo must be a `res.cloudinary.com/<our-cloud>` URL (proof it went through our signed upload) |
 | POST | `requests/<id>/approve-price/` | customer | approves all proposed prices |
 | POST | `requests/<id>/items/<item_id>/unavailable/` | helper | marks item unavailable (excluded from charge) |
 | POST | `requests/<id>/items/<item_id>/replacement/` | helper | `{replacementProposal}` |
 | POST | `requests/<id>/items/<item_id>/approve-replacement/` | customer | accepts replacement |
 | GET | `uploads/signature/` | any verified | one signed direct→Cloudinary upload params (`cloudName`, `apiKey`, `timestamp`, `folder`, `signature`); **503 when unconfigured** |
-| POST | `requests/<id>/mark-purchased/` | helper | **gated: payment must be `held` + all prices approved** |
-| POST | `requests/<id>/confirm-handover/` | helper | `{code}` — the customer's 4-digit OTP; correct → `completed` + payment `released` + payout created. Wrong codes counted, locks after 5 |
-| POST | `requests/<id>/cancel/` | participant | refunds pending/held payment; post-purchase needs helper agreement |
+| POST | `requests/<id>/mark-purchased/` | helper | Current gate: payment must be `held` + all available item prices approved; creates OTP. This is not the D15 target timing. |
+| POST | `requests/<id>/confirm-handover/` | helper | `{code}` — the customer's 4-digit OTP; correct → `completed` + payment `released`; a payout is created only for a platform-settled provider. Wrong codes counted, locks after 5 |
+| POST | `requests/<id>/cancel/` | participant | requests refund handling for pending/held payment; actual transfer/refund depends on provider. Manual mode changes the app record only. Post-purchase needs helper agreement |
 | POST | `requests/<id>/release/` | — | legacy manual release; the handover path releases automatically |
 
-## Payments (D12: Advance Direct UPI)
+## Payments (current API; not the D15 target payment model)
 
 | Method | Path | Who | Body → Response |
 | --- | --- | --- | --- |
-| GET | `orders/<id>/payment-status/` | participant | — → `{status, item_cost, helper_fee, total, provider, upi_deep_link?}` |
-| POST | `orders/<id>/pay/` | customer | `{helperFee}` (₹20–50) → `{status:"pending", total, upi_deep_link}`. In D12 mode, generates the universal `upi://pay` intent link (FamPay/GPay/PhonePe/Paytm) and dynamic QR payload. Idempotent |
-| POST | `orders/<id>/confirm-payment/` | both | Customer marks sent; Helper marks confirmed received → `held` (held under collateral guard). Gates `mark-purchased` |
+| GET | `orders/<id>/payment-status/` | participant | — → current payment status and amounts/provider; manual mode may include `upi_deep_link` and `helper_upi_id` |
+| POST | `orders/<id>/pay/` | customer | `{helperFee}` within configured bounds → creates one payment combining actual item cost and helper fee; may return a provider `paymentUrl` or manual UPI details. This does not implement separate goods and commission payments |
+| POST | `orders/<id>/confirm-payment/` | participant | Manual mode records customer/helper attestations; both are needed for `held`. A QR/UPI transfer is not provider-verified. `razorpay_base` rejects manual confirmation and relies on its provider webhook. This current payment gates `mark-purchased` |
 
-## Helper Collateral & Mobile Admin (D12, D13)
+**D15 target gap:** The helper posts purchase proof before the customer pays
+for goods; helper commission is a separate customer-proposed payment; helper
+attests commission receipt before OTP availability. No separate goods-payment
+or commission status/endpoint exists. Provider-managed marketplace settlement
+is unconfirmed and conditional on verified account/use-case eligibility.
+Direct QR/UPI is non-escrow. A payment attestation must not be labeled as
+provider verification.
+
+## Helper Collateral & Mobile Admin (current API)
 
 | Method | Path | Who | Body / Effect |
 | --- | --- | --- | --- |
-| GET | `collateral/` | helper | `{collateral_balance, committed_amount, available_balance}` — guard for accepting open requests |
+| GET | `collateral/` | authed | `{collateralBalance, role, isVerifiedStudent}`; does not expose a custody ledger or committed/available balances |
 | GET | `admin/overview/` | staff only | Metrics for `/app/admin` mobile dashboard: live orders, pending reports, active helpers |
-| POST | `admin/collateral/<user_id>/record-deposit/` | staff only | `{amount, notes}` — records helper refundable security deposit |
-| POST | `admin/collateral/<user_id>/refund/` | staff only | `{amount}` — records security deposit return to helper |
+| POST | `admin/collateral/<user_id>/` | staff only | `{amount}` — sets the helper's staff-maintained integer balance; not a deposit receipt, custody ledger, or refund |
+
+**D15 target gap:** Platform-held helper collateral at registration is
+confirmed product intent, but no funding, custody, segregation, verification,
+reconciliation, release, forfeiture, or customer-remedy API exists. The
+request amount must be strictly below registered collateral in the target;
+current code permits equality. Multi-order reservation behavior remains
+undecided.
 
 ## Dataset & Analytics (D14)
 
@@ -75,6 +94,13 @@ Emails must match `COLLEGE_EMAIL_DOMAINS` (sastra.ac.in in production).
 | Method | Path | Who | Body |
 | --- | --- | --- | --- |
 | GET/POST | `orders/<id>/messages/` | participant | GET list / POST `{text, photoUrl?}` |
+
+Current access is limited to the customer and already-assigned helper;
+completed conversations are read-only. D15 target allows only the customer
+and a helper eligible to accept that customer's open request to chat before
+acceptance, then continues the same thread. No tag recommendation or
+pre-acceptance eligibility-chat behavior is implemented. No separate purchase
+proof message contract is documented or enforced.
 
 ## Notifications
 

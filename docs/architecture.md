@@ -1,7 +1,9 @@
 # Need It — Architecture
 
-The system truth as deployed. If the code disagrees with this file, the code
-wins — update this file in the same PR.
+The system truth as deployed. D15 in `docs/decisions.md` records confirmed
+product intent that is not yet fully implemented. Keep shipped behavior and
+target requirements distinct; if the code disagrees with a current-behavior
+claim here, update this file in the same PR.
 
 ## Runtime stack
 
@@ -45,10 +47,11 @@ call after that.
 
 ## The invariants (enforced in code, tested)
 
-1. **Payment-receipt gate** — an order becomes `purchased` only when its
-   payment is `held`. With the pilot's `manual` provider, `held` records
+1. **Current payment-receipt gate** — an order becomes `purchased` only when
+   its single payment record is `held`. With `manual`, `held` records
    customer/helper attestations about a direct UPI transfer; Need It does not
-   custody those funds.
+   custody or verify those funds. D15's separate goods-payment and commission
+   sequence is not implemented.
 2. **Guarded transitions** — every status move is a guarded UPDATE checking the
    expected current status; zero rows affected = conflict, not silent success.
 3. **One helper** — accept is atomic; a second accept gets a 409.
@@ -67,20 +70,21 @@ call after that.
 The state machine never touches a gateway directly. It calls the `PaymentProvider`
 interface (`apps/payments/providers.py`); `PAYMENT_PROVIDER` picks the mode.
 
-- **`manual`** (`advance_upi`, documented pilot mode per D12) — Direct Advance
-  UPI. The backend composes a universal `upi://pay` deep link; the customer
-  pays the helper outside the platform, and both sides attest in the app.
-  `held` is not platform custody. Collateral is a staff-maintained balance,
-  not a payment or reimbursement system. No automated collateral forfeiture
-  or customer reimbursement is implemented.
-- **`razorpay_base`** (D9) — Merchant of record on a BASE Razorpay account:
-  `/pay` creates a Razorpay Payment Link into the platform account; the
-  **signed webhook** is the only thing that marks money `held`. Do not enable
-  it for the pilot without a separate product, compliance, and operations
-  decision.
-- **`razorpay_route`** (stub) — True gateway escrow. Blocked by RBI's PA
-  guidelines (₹40L domestic turnover, enforced Jan 1 2026) — the stub is the
-  marked seam for that future.
+- **`manual`** — Direct UPI implementation: backend composes a `upi://pay`
+  link; customer and helper attest in the app. A QR is not escrow, and `held`
+  is not provider verification or platform custody.
+- **`razorpay_base`** — Code supports a platform-account payment link and a
+  signed webhook that marks payment `held`; this is not the confirmed product
+  direction and is not approved for live use by D15.
+- **`razorpay_route`** (stub) — Not implemented. Provider documentation lists
+  specific account and use-case eligibility requirements; project eligibility
+  is unconfirmed. See D15 research. No provider is selected for the target
+  product flow.
+
+Helper collateral is currently a staff-set integer, not a held deposit or
+custody ledger. The D15 product target requires platform-held collateral at
+registration, but no custody, reconciliation, forfeiture, release, or remedy
+process is approved or implemented.
 
 ## Client doctrine — lean by rule (D11)
 

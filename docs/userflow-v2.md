@@ -1,16 +1,20 @@
 # Need It — User Flow & Backend Contract (v2, pilot)
 
 **Read this first if you are building any client (mobile app or web).**
-This document is written to be machine-readable: every screen action maps
-to an exact API call, every state has an exact string, every rule names its
-enforcement point. If something here disagrees with the code, the code is
-wrong — file it. Supersedes the archive/ artifacts (mindmap HTML, PRD PDF, design brief PDF — kept as history there).
+This document records the confirmed product target and the current API
+contract. Target requirements are not claims that the current backend supports
+them; see `api-reference.md` for verified implementation gaps. Supersedes the
+archive/ artifacts (mindmap HTML, PRD PDF, design brief PDF — kept as history there).
 
 Ground rules:
 1. **The server owns all state.** Clients render state and POST intent;
    they never infer transitions. If the API rejects it, it's impossible.
-2. **The platform touches zero money in the pilot** (decisions.md D12:
-   Helper Collateral + Advance Direct UPI).
+2. **Money flows are distinct.** Platform-held helper collateral is confirmed
+   product intent, but is gated from implementation and live use until a viable
+   legal and operational custody design is approved. Customer payment for
+   purchased goods and helper commission are separate from collateral.
+   Provider-managed goods settlement is unconfirmed; QR/direct payment is
+   off-platform and not escrow. See `decisions.md` D15.
 3. All API paths below are relative to `https://<API>/api/`. Auth header:
    `Authorization: Token <token>` (DRF token), except where marked public.
 
@@ -20,9 +24,9 @@ Ground rules:
 
 | Actor | How they're created | What they do |
 |---|---|---|
-| **Customer** | Google sign-in (or register) with `role: "customer"` | Posts errand requests, approves prices, pays helper directly in advance, shows the OTP |
-| **Helper** | Same, `role: "helper"` | Has a staff-maintained collateral balance, browses feed, accepts, uploads price evidence, confirms direct UPI receipt, shops, enters the OTP |
-| **Founder/admin** | `ensure_admin` command | `/app/admin` staff console & Django `/admin/`: disputes, collateral balances, trust thresholds, OTP unlocks |
+| **Customer** | Google sign-in (or register) with `role: "customer"` | Posts requests, negotiates with eligible helpers, pays for goods after purchase proof, proposes and pays the helper commission, shows the OTP |
+| **Helper** | Same, `role: "helper"` | Registers with platform-held collateral as the product target (not currently implemented); gets tag-ranked recommendations, chats with eligible customers, accepts only requests below collateral, posts purchase proof, attests commission receipt, enters the OTP |
+| **Founder/admin** | `ensure_admin` command | `/app/admin` staff console & Django `/admin/`: disputes, staff-maintained collateral values, trust thresholds, OTP unlocks; no collateral custody ledger |
 
 One account = one role, chosen at sign-up. A person who wants both makes
 two accounts (two roll emails is impossible by design — one email = one
@@ -50,77 +54,89 @@ Fallback (kept working, not the primary UX): password register/login
 Profile: `GET/PATCH /api/me/` — `upi_id` (helpers must set this to get
 paid), `hostel_block`, `pickup_point`, `collateral_balance`.
 
-## 3. The order lifecycle (the spine)
+## 3. The order lifecycle (product target)
 
 States: `open → accepted → purchased → handed_over → completed`
 (+ terminal `cancelled`). Full transition table: `state-machine.md`.
 
-| # | Actor | Screen action | API call | Resulting state |
-|---|---|---|---|---|
-| 1 | Customer | Post errand: items (name, qty, expected price), `needed_by`, `pickup_point` | `POST /api/requests/create/` | `open` |
-| 2 | Helper | Browse feed of open requests (only if collateral $\ge$ estimated total) | `GET /api/feed/` | — |
-| 3 | Helper | Accept | `POST /api/requests/<id>/accept/` | `accepted` — atomic lock; loser gets 409 |
-| 4 | Helper | Per item: propose actual price **with a shelf/receipt photo** | photo: §5, then `POST /api/requests/<id>/items/<item_id>/propose-price/` | `accepted`, prices `pending` |
-| 5 | Customer | See photos + prices, approve (or reject → helper revises) | `POST .../items/<item_id>/approve-price/` | all items approved → order payable |
-| 6 | Customer | **Pay helper advance directly (D12)**: when all items are approved, server posts a **payment card message into order chat**. Customer taps **"Pay in UPI App"** (opens native app chooser: FamPay, GPay, PhonePe, Paytm) or scans the dynamic QR. Customer taps "I've Sent Payment" | `POST /api/orders/<id>/pay/` | payment `pending` |
-| 7 | Helper | Verifies credit in their UPI app, taps "Confirm Receipt" (money is in hand; helper never fronts cash) | `POST /api/orders/<id>/confirm-payment/` | payment `held` (collateral-guarded) |
-| 8 | Helper | Shop using customer's advance money, then mark purchased — **the OTP is born here** | `POST /api/requests/<id>/mark-purchased/` | `purchased` |
-| 9 | Customer | Meet the helper, **show** the 4-digit OTP (rendered only to the customer) | `GET /api/requests/<id>/` | — |
-| 10 | Helper | Enter the OTP | `POST /api/requests/<id>/confirm-handover/` `{code}` | `handed_over → completed`, payment `released`, collateral uncommitted |
+| # | Actor | Product action | Current API support |
+|---|---|---|---|
+| 1 | Customer | Post request with items, `needed_by`, and `pickup_point` | `POST /api/requests/create/` |
+| 2 | Helper | See open requests recommended/ranked by tags; tags do not gate acceptance | `GET /api/feed/` currently returns open requests without tag ranking |
+| 3 | Customer + eligible helper | Chat while the request is open if the helper is capable of accepting it; keep the same thread after acceptance | Current messages API requires the helper already be assigned; pre-acceptance eligibility chat is not implemented |
+| 4 | Customer + helper | Set and verify goods and commission amounts together in chat; customer proposes the commission. Whether the helper sees that proposal in a structured UI remains undecided | Current API has structured item-price proposal/approval, not chat-based agreement; no separate commission proposal API |
+| 5 | Helper | Accept the negotiated request only when its amount is **strictly below** registered helper collateral | `POST /api/requests/<id>/accept/` currently checks a staff-maintained balance and allows equality; custody and registration funding are not implemented |
+| 6 | Helper | Purchase the goods and post purchase proof in chat | No purchase-proof message contract or payment gate is implemented |
+| 7 | Customer | Pay the goods cost after seeing purchase proof. Provider-managed marketplace settlement is an option only if provider/account/use-case eligibility is confirmed; otherwise pay the helper directly by QR/UPI, which is not escrow | Current payment API combines item cost and helper fee in one payment record and does not model this sequence |
+| 8 | Customer | Pay the helper commission separately | No separate commission-payment state or endpoint |
+| 9 | Helper | Attest that the commission was received; this is an attestation, not provider verification unless a trusted provider status is confirmed | No separate commission-receipt attestation is implemented |
+| 10 | System | Make OTP available only after the helper's commission-receipt attestation; helper enters it at handover | Current API creates OTP at `mark-purchased`, before the target commission sequence |
 
-Rules the backend enforces (clients must respect, never duplicate):
-- Helper must hold active uncommitted collateral $\ge$ order item cost to accept.
+These target actions are not all mapped to existing order or payment states.
+Do not treat the current `purchased`, `held`, or `released` values as proof
+that separate goods and commission payments have occurred.
+
+Current backend behavior and product gaps:
+- Product target requires the request amount to be strictly below registered
+  collateral. Current backend permits equality and uses a staff-maintained
+  balance; custody at registration is not implemented.
 - Exactly one helper can accept (guarded write; race loser sees 409).
-- `held` payment (advance confirmed received by helper) is the hard gate for
-  `mark-purchased`. In manual mode this is an app state based on both parties'
-  attestations; Need It does not hold or verify the transferred funds.
-- The collateral value is a staff-maintained balance, not proof of funds held.
-  The backend does not implement collateral forfeiture, customer reimbursement,
-  or automatic account bans. These unresolved procedures block a live-money
-  pilot; do not promise an automatic refund or guarantee.
+- Current `held` payment is the gate for `mark-purchased`. Manual mode records
+  two party attestations; it does not verify a transfer. This is not the
+  confirmed target ordering.
+- The backend does not implement collateral funding, custody, segregation,
+  reconciliation, release, forfeiture, customer reimbursement, or automatic
+  bans. Multiple-order reservation rules are also unresolved. These gates
+  block implementation/live use of platform-held collateral.
 - Handover OTP: Wrong OTP × 5 → handover endpoint locks; admin unlocks.
-- Payment timeout: no payment within `PAYMENT_TIMEOUT_MINUTES` (30) of
+- Current payment timeout: no payment within `PAYMENT_TIMEOUT_MINUTES` (30) of
   price approval → order auto-returns to `open`, helper cleared, both
   notified (sweep runs on feed reads).
 - Cancellation: customer cancels free before `purchased`; after that it's
   a dispute (helper-agreement path). Cancels and flakes feed the trust
   system (§7).
-- Zero commission in pilot (`PLATFORM_CUT_PER_ORDER=0`).
+- No platform commission is confirmed. The helper's negotiated commission is
+  a separate direct payment in the target flow; its receipt is not yet modeled.
 
-## 4. Chat (per order, both participants)
+## 4. Chat (eligible customer-helper pair)
 
 `GET/POST /api/orders/<id>/messages/`. Text and **image attachments** use
-the Cloudinary direct upload pipe (§5). Chat exists from `accepted` onward;
-it is the coordination surface. **Chat is the center of the order UI**:
-state changes surface as cards in the thread, and the payment moment lives
-here too — a server-posted **payment card** message (type `payment_card`)
-appears when prices are approved (§3 step 6).
+the Cloudinary direct upload pipe (§5). Product target allows chat only
+between a customer and a helper eligible to accept that customer's open
+request. The same conversation continues after acceptance. Current API access
+is limited to the customer and already-assigned helper; it does not implement
+pre-acceptance eligibility chat. The completed conversation is read-only.
 
-**Payment card payload (D12: Advance UPI mode).** The card arrives as
-a chat message with `isSystemNotice: true` and a `card` object:
+**Current payment card payload (not the target payment design).** The card is
+posted after all available item prices are approved. It arrives as a chat
+message with `isSystemNotice: true` and a `card` object:
 
 ```json
 {
   "type": "payment_card",
   "orderId": 14,
-  "payMode": "advance_upi",
-  "upiId": "helper@okhdfcbank",
-  "helperName": "S K Parthiv",
+  "payMode": "upi",
   "itemCost": 95,
-  "helperFee": 20,
-  "total": 115,
+  "feeMin": 20,
+  "feeMax": 50,
+  "suggestedFee": 20,
   "currency": "INR",
-  "upiDeepLink": "upi://pay?pa=helper@okhdfcbank&pn=S%20K%20Parthiv&am=115.00&cu=INR&tn=NeedIt%20Order%2314",
-  "note": "Need It order #14"
+  "note": "Need It order #14",
+  "upiId": "student1@upi",
+  "upiDeepLink": "upi://pay?pa=student1%40upi&pn=Example+Helper&am=115.00&cu=INR&tn=Need+It+order+%2314",
+  "helperName": "Example Helper"
 }
 ```
 
-- `payMode: "advance_upi"`:
-  - Universal UPI Intent (`upiDeepLink`): The client renders a prominent **"Pay ₹115 in UPI App"** button that invokes the OS application chooser directly into **FamPay, Google Pay, PhonePe, Paytm, or CRED** with payee and amount pre-filled.
-  - Dynamic QR Code: Rendered client-side from `upiDeepLink` for desktop/laptop customers scanning with a phone.
-  - 1-Click Copy: Helper's UPI ID (`upiId`) can be copied to clipboard as a manual fallback.
-  - Confirmation states: Customer taps *"I've Sent Payment"*, Helper taps *"Confirm Payment Received"*. Once both attest, payment flips to `held` under collateral guard, unlocking `mark-purchased`.
-- A repriced re-approval posts a fresh card — **the latest card wins**. If the helper has no `upi_id`, a plain warning card is displayed prompting the helper to set their UPI ID in profile before payment can proceed.
+- Current code uses `payMode: "upi"` for the manual provider and `"gateway"`
+  for the platform-settled provider. The card contains an item cost and fee
+  range; `/pay/` creates one payment combining item cost and helper fee.
+- In manual mode, the UPI deep link/QR identifies a direct payment route. It is
+  not escrow or proof of transfer. The app's payment status is an attestation;
+  no trusted provider confirmation exists for a QR transfer.
+- A repriced re-approval posts a fresh card — **the latest card wins**. If the
+  helper has no `upi_id`, a warning card prompts them to add one. This current
+  card does not implement separate goods payment and commission receipt.
 
 ## 5. Photos (Cloudinary, direct upload)
 
@@ -166,17 +182,24 @@ edited in `/admin/` (e.g. helper block at 3 problems, customer block at 3,
 min orders before enforcement 1). The pilot's job is to find the sweet
 spot; expect these numbers to move. Admins can always unblock manually.
 
-**Helper Collateral (the advance-payment guard, D12).** The API checks a
-staff-maintained integer balance before a helper accepts an order:
-`uncommitted_collateral >= estimated_total`. This is not a custody ledger:
-the backend has no deposit-collection, forfeiture, or reimbursement flow.
-Any customer remedy for ghosting needs an owner-defined, verified operating
-procedure before the pilot handles real money.
+**Helper collateral (product target; D15).** The platform-held balance at
+registration is intended to gate acceptance, with the request amount strictly
+below the registered balance. The API currently stores a staff-maintained
+number, permits equality, and does not prove custody. Funding, segregation,
+reconciliation, release, forfeiture, refunds/remedies, and concurrent-order
+reservation rules remain open gates. No live use or implementation until a
+viable legal and operational design is approved.
 
 ## 8. What NOT to build (pilot)
 
-- **No payment-gateway / merchant-of-record UI.** Payment is direct advance
-  UPI via universal deep link or dynamic QR (D12).
+- No provider, escrow service, or new payment integration is selected.
+  Provider-managed settlement for goods is conditional on verified
+  provider/account/use-case eligibility. QR/direct helper payment remains a
+  non-escrow fallback; do not call it verified without trusted provider
+  status.
+- No platform-collected commission is confirmed. Helper commission is
+  negotiated separately in chat; customer proposes it, helper visibility
+  remains undecided, and a separate receipt state is not implemented.
 - **No unauthenticated dev backdoors or admin bypasses** (PR #33). Mobile
   founder operations use the authenticated `/app/admin` staff view, strictly
   gated by Django's `user.is_staff` check (D13).
@@ -202,3 +225,6 @@ Payment: `none pending held released failed refunded` ·
 Price approval: `pending approved rejected` ·
 Report: `open confirmed dismissed` ·
 Rating: integer 1–5.
+
+These are current API values. They do not yet represent distinct goods-payment
+and helper-commission flows or the target OTP timing.

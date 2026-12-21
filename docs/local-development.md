@@ -92,19 +92,26 @@ existing branch mixes unrelated work, create a clean branch from current
 `main`, cherry-pick only the commits that belong to the PR, verify its diff and
 checks, and close the old PR only after the replacement is ready for review.
 
-## Smoke flow
+## Current-backend smoke flow
+
+This validates the current API only; it is not the D15 product flow or
+authorization for live money. The current API combines item cost and helper
+fee, records payment attestations in manual mode, gates purchase on `held`,
+and creates OTP at purchase. D15's separate goods payment, commission
+attestation, and OTP timing are not implemented.
 
 Use two authorized SASTRA test accounts. Do not send real money during a
 local or staging smoke test unless the owner has approved a controlled
 procedure. Before the helper accepts, an authorized admin must provision
-enough helper collateral for the test order.
+enough staff-maintained collateral for the test order. This does not prove
+collateral is held.
 
 1. Customer creates an order with ≥1 item.
 2. Helper accepts it; a second helper gets a 409.
 3. Helper proposes actual prices; customer approves every available item.
-4. Customer opens the in-chat UPI payment card and records that payment was
-   sent.
-5. Helper confirms receipt; payment becomes `held`.
+4. Customer opens the in-chat payment card and records payment as sent.
+5. In manual mode, helper records receipt; both attestations make the payment
+   `held`. This is not provider verification or proof of a real transfer.
 6. Helper marks purchased; the OTP is returned only to the customer.
 7. Customer shows the OTP; helper enters it; the order completes and payment
    is released.
