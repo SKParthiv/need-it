@@ -1,35 +1,16 @@
 import logging
 
-from django.core import signing
-from django.contrib.auth import authenticate
 from django.conf import settings
-from django.core.mail import send_mail
-from django.http import HttpResponse
 from rest_framework import status
 from rest_framework.authtoken.models import Token
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 from .models import User
-from .serializers import RegisterSerializer, UserSerializer
+from .serializers import UserSerializer
 
 logger = logging.getLogger(__name__)
 
-TOKEN_SALT = "users.email-verification"
-
-
-def _send_verification_email(user, token):
-    """Send the one-click verification link. Raises on provider failure —
-    callers decide how to degrade."""
-    verify_url = f"{settings.PUBLIC_API_BASE_URL}/api/auth/verify/?token={token}"
-    send_mail(
-        "Verify your Need It account",
-        f"Hi {user.first_name or 'there'},\n\nConfirm your student email to activate "
-        f"your Need It account:\n\n{verify_url}\n\nThis link expires in 24 hours.",
-        None,
-        [user.email],
-        fail_silently=False,
-    )
 
 @api_view(["GET", "PATCH"])
 def me(request):
@@ -44,34 +25,13 @@ def me(request):
     return Response(UserSerializer(request.user).data)
 
 
-@api_view(["POST"])
+@api_view(["GET", "POST"])
 @permission_classes([AllowAny])
-def register(request):
-    serializer = RegisterSerializer(data=request.data)
-    serializer.is_valid(raise_exception=True)
-    user = serializer.save()
-    token = signing.dumps({"user_id": user.pk, "email": user.email}, salt=TOKEN_SALT)
-    if settings.EMAIL_CONFIGURED:
-        try:
-            _send_verification_email(user, token)
-        except Exception:
-            # The account EXISTS at this point — never 500 over email.
-            # Provider outages/bad keys degrade to pilot-style recovery.
-            logger.exception("verification email failed for user %s", user.pk)
-            return Response(
-                {"user": UserSerializer(user).data,
-                 "email_sent": False,
-                 "detail": "Account created, but the verification email could not "
-                           "be sent — use /api/auth/resend-verification/ to get "
-                           "a new link once email is back."},
-                status=status.HTTP_201_CREATED)
-        return Response({"user": UserSerializer(user).data,
-                         "email_sent": True,
-                         "detail": "Verification email sent."},
-                        status=status.HTTP_201_CREATED)
-    # Pilot mode (no SMTP configured): token travels in the response.
-    return Response({"user": UserSerializer(user).data, "verification_token": token},
-                    status=status.HTTP_201_CREATED)
+def email_auth_unavailable(request):
+    return Response(
+        {"detail": "Email/password sign-in is disabled. Use SASTRA Google Workspace sign-in."},
+        status=status.HTTP_410_GONE,
+    )
 
 
 @api_view(["POST"])
@@ -105,12 +65,12 @@ def google_auth(request):
     if not claims.get("email_verified") or not email:
         return Response({"detail": "Google account email is not verified."},
                         status=status.HTTP_403_FORBIDDEN)
-    # hd (Workspace hosted domain) is the unforgeable campus proof; fall
-    # back to the email's domain only when hd is absent.
-    domain_ok = (hosted_domain in domains) if domains else True
-    if domains and not domain_ok:
-        domain_ok = not hosted_domain and email.rsplit("@", 1)[-1] in domains
-    if not domain_ok:
+    if not domains:
+        return Response(
+            {"detail": "Google sign-in is not configured for a college domain."},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+    if hosted_domain not in domains:
         return Response({"detail": "Sign in with your college Google account."},
                         status=status.HTTP_403_FORBIDDEN)
     user = User.objects.filter(email__iexact=email).first()
@@ -130,89 +90,6 @@ def google_auth(request):
     if not user.is_verified_student:
         user.is_verified_student = True
         user.save(update_fields=["is_verified_student"])
-    token, _ = Token.objects.get_or_create(user=user)
-    return Response({"token": token.key, "user": UserSerializer(user).data})
-
-
-@api_view(["POST"])
-@permission_classes([AllowAny])
-def resend_verification(request):
-    """Fresh verification link for an unverified account.
-
-    Always answers 200 with a generic message for unknown/verified accounts
-    (no account enumeration); the only exception is a provider failure, where
-    honesty is more useful than secrecy.
-    """
-    email = str(request.data.get("email", "")).lower().strip()
-    try:
-        user = User.objects.get(email__iexact=email)
-    except User.DoesNotExist:
-        user = None
-    if user is not None and not user.is_verified_student:
-        token = signing.dumps({"user_id": user.pk, "email": user.email}, salt=TOKEN_SALT)
-        if settings.EMAIL_CONFIGURED:
-            try:
-                _send_verification_email(user, token)
-            except Exception:
-                logger.exception("resend verification email failed for user %s", user.pk)
-                return Response(
-                    {"detail": "Email is having problems right now — try again later."},
-                    status=status.HTTP_503_SERVICE_UNAVAILABLE)
-        else:
-            # Pilot mode: token travels in the response, same as register.
-            return Response({"verification_token": token})
-    return Response({"detail": "If an unverified account exists for that email, "
-                               "a new link is on its way."})
-
-
-_VERIFY_OK_HTML = (
-    "<html><body style='font-family:sans-serif;text-align:center;padding:3rem'>"
-    "<h2>Email verified</h2><p>Your Need It account is active — open the app and log in.</p>"
-    "</body></html>"
-)
-_VERIFY_BAD_HTML = (
-    "<html><body style='font-family:sans-serif;text-align:center;padding:3rem'>"
-    "<h2>Link invalid or expired</h2><p>Register again to get a fresh link.</p>"
-    "</body></html>"
-)
-
-
-@api_view(["GET"])
-@permission_classes([AllowAny])
-def verify_email_link(request):
-    """One-click verification from the email link (GET so mail clients can open it)."""
-    try:
-        payload = signing.loads(request.GET.get("token", ""), salt=TOKEN_SALT, max_age=86400)
-        user = User.objects.get(pk=payload["user_id"], email=payload["email"])
-    except (signing.BadSignature, User.DoesNotExist, KeyError):
-        return HttpResponse(_VERIFY_BAD_HTML, status=400)
-    if not user.is_verified_student:
-        user.is_verified_student = True
-        user.save(update_fields=("is_verified_student",))
-    return HttpResponse(_VERIFY_OK_HTML)
-
-
-@api_view(["POST"])
-@permission_classes([AllowAny])
-def verify_email(request):
-    try:
-        payload = signing.loads(request.data["token"], salt=TOKEN_SALT, max_age=86400)
-        user = User.objects.get(pk=payload["user_id"], email=payload["email"])
-    except (KeyError, signing.BadSignature, User.DoesNotExist):
-        return Response({"detail": "Invalid or expired verification token."},
-                        status=status.HTTP_400_BAD_REQUEST)
-    user.is_verified_student = True
-    user.save(update_fields=("is_verified_student",))
-    return Response(UserSerializer(user).data)
-
-
-@api_view(["POST"])
-@permission_classes([AllowAny])
-def login(request):
-    email = str(request.data.get("email", "")).lower().strip()
-    user = authenticate(username=email, password=request.data.get("password"))
-    if not user:
-        return Response({"detail": "Invalid credentials."}, status=status.HTTP_401_UNAUTHORIZED)
     token, _ = Token.objects.get_or_create(user=user)
     return Response({"token": token.key, "user": UserSerializer(user).data})
 
@@ -259,15 +136,21 @@ def admin_set_collateral(request, user_id):
         user.save(update_fields=["collateral_balance"])
     except (TypeError, ValueError):
         return Response({"detail": "Invalid amount."}, status=status.HTTP_400_BAD_REQUEST)
-    # Audit + visibility: the affected user always sees their new deposit.
+    # Audit + visibility: the affected user sees the staff-maintained value.
     import logging
     logger = logging.getLogger("django.request")
     logger.info("collateral set user_id=%s amount=%s actor=%s request_id=%s",
                 user.pk, user.collateral_balance, request.user.pk, request.headers.get("X-Request-ID", "-"))
     from apps.notifications.services import notify
     from apps.notifications.models import Notification
-    notify(user, Notification.Type.BROADCAST, "Deposit updated",
-           f"Your security deposit is now ₹{user.collateral_balance}.", order=None)
+    notify(
+        user,
+        Notification.Type.BROADCAST,
+        "Collateral value updated",
+        f"Your displayed collateral value is ₹{user.collateral_balance}. "
+        "This is an application record, not money held or available for refunds.",
+        order=None,
+    )
     return Response({"userId": user.pk, "collateralBalance": user.collateral_balance})
 
 

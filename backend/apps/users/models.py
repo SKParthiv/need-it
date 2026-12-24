@@ -16,13 +16,11 @@ class User(AbstractUser):
         max_length=80, blank=True,
         validators=[RegexValidator(
             r"^[\w.\-]{2,64}@[a-zA-Z][a-zA-Z0-9]{1,30}$",
-            "Enter a valid UPI ID (e.g. name@okhdfcbank).")],
+            "Enter a valid UPI ID.")],
         help_text="Helper payout address — founders settle payouts to this UPI ID.",
     )
     collateral_balance = models.PositiveIntegerField(
         default=200,
-        help_text="Helper refundable security deposit in INR (D12).",
+        help_text="Application value (default ₹200, staff-adjustable); not verified funds or a customer guarantee.",
     )
-
-    # TODO: college-email domain allowlist + verification token flow (PRD §1).
 

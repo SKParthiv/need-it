@@ -22,7 +22,9 @@ consolidation is completed.
 
 Both CI workflows run for every pull request and every push to `main`; neither
 uses path filters. A docs-only or mobile-only change therefore still receives
-both check results for branch protection.
+both check results for branch protection. `main` currently requires both
+`test` and `web`, strict up-to-date branches, one approving review including a
+CODEOWNER, resolved conversations, and blocks force-pushes and deletion.
 
 ### Moving existing work to this flow
 
@@ -55,26 +57,22 @@ The workflow requires the `RENDER_DEPLOY_HOOK_URL` secret in the GitHub
 The workflow fails explicitly if the secret is missing or either CI run did
 not succeed.
 
-## Repository-owner setup
+## Repository-owner setup and current blockers
 
-These settings require repository administrator access and are not changed by
-this PR:
+The `main` branch protection is active with required `test` and `web` checks,
+one CODEOWNER approval, conversation resolution, strict up-to-date branches,
+and no force-push or branch-deletion allowance.
 
-1. Open **Settings → Branches** and add a protection rule for `main`.
-2. Require a pull request before merging. Require the `test` and `web` status
-   checks and require the branch to be up to date before merging.
-3. Require conversation resolution; block force pushes and branch deletion.
-   Require one approval only when another maintainer is available to review.
-4. Open **Settings → Environments**, create `production`, and add a trusted
-   required reviewer. Then add `RENDER_DEPLOY_HOOK_URL` as an environment
-   secret only after hosting and recovery are approved.
-5. Keep Render's `autoDeploy` disabled. Confirm the Render health check path
-   is `/api/health/`.
+The GitHub `production` environment exists and is restricted to protected
+branches. Add `RENDER_DEPLOY_HOOK_URL` as an environment secret from the
+Render service's Deploy Hook settings; never put the hook URL in source or
+chat. The secret is not currently configured, so the deploy workflow will
+stop before triggering Render.
 
-The GitHub repository currently has no `main` branch protection rule and no
-`production` environment configured. Until the owner completes the setup,
-merging is not protected and the manual deploy workflow cannot perform a
-production deploy.
+Keep Render `autoDeploy` disabled. Confirm the exact API hostname,
+`/api/health/`, and deployed commit in Render after deployment. Cloudflare
+Pages deploys separately through its Git integration; verify that integration
+uses the `main` branch and `web/` build settings.
 
 ## Scope and remaining gate
 

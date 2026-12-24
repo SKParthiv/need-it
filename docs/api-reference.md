@@ -16,16 +16,13 @@ Payment: `none → pending → held → released`, plus `failed`, `refunded`.
 
 | Method | Path | Who | Body → Response |
 | --- | --- | --- | --- |
-| POST | `auth/register/` | anyone | `{email, password, role, policy_accept:true}` → 201 `{user}` + (`verification_token` in pilot mode, or `{email_sent:true}`. If the provider fails: still 201, `{email_sent:false}` — the account exists, never a 500) |
 | POST | `auth/google/` | anyone | **Primary sign-in.** `{id_token, role?}` → `{token, user}`. Verifies the Google token server-side (signature + audience + `email_verified` + Workspace `hd` ∈ `COLLEGE_EMAIL_DOMAINS`); account is born `is_verified_student:true`. `role` required on first sign-in only. 503 when `GOOGLE_CLIENT_ID` unset |
-| POST | `auth/resend-verification/` | anyone | `{email}` → fresh link. Generic 200 for unknown/verified emails (no enumeration); `{verification_token}` in pilot mode; honest 503 if the provider is down |
-| GET | `auth/verify/?token=` | anyone | one-click link from the email → HTML page |
-| POST | `auth/verify-email/` | anyone | `{token}` → `{user}` (is_verified_student=true) |
-| POST | `auth/login/` | anyone | `{email, password}` → `{token, user}` |
+| POST/GET | legacy `auth/register/`, `auth/login/`, `auth/resend-verification/`, `auth/verify-email/`, `auth/verify/` | anyone | **Retired.** Return 410; no email/password or email-link authentication is supported |
 | POST | `auth/logout/` | authed | — → 204, token destroyed |
 | GET | `me/` | authed | — → `{user}` incl. trust summary (`problems`, `blocked`) |
 
-Emails must match `COLLEGE_EMAIL_DOMAINS` (sastra.ac.in in production).
+Google's signed hosted-domain claim must match `COLLEGE_EMAIL_DOMAINS`
+(`sastra.ac.in` in production).
 
 ## Orders
 
@@ -44,16 +41,22 @@ Emails must match `COLLEGE_EMAIL_DOMAINS` (sastra.ac.in in production).
 | GET | `uploads/signature/` | any verified | one signed direct→Cloudinary upload params (`cloudName`, `apiKey`, `timestamp`, `folder`, `signature`); **503 when unconfigured** |
 | POST | `requests/<id>/mark-purchased/` | helper | **gated: payment must be `held` + all prices approved** |
 | POST | `requests/<id>/confirm-handover/` | helper | `{code}` — the customer's 4-digit OTP; correct → `completed` + payment `released` + payout created. Wrong codes counted, locks after 5 |
-| POST | `requests/<id>/cancel/` | participant | refunds pending/held payment; post-purchase needs helper agreement |
+| POST | `requests/<id>/cancel/` | participant | updates order/payment records; direct UPI transfer is not reversed or refunded automatically; post-purchase needs helper agreement |
 | POST | `requests/<id>/release/` | — | legacy manual release; the handover path releases automatically |
 
-## Payments (D12: Advance Direct UPI)
+## Payments (D12: helper-directed UPI QR)
+
+The customer sends the approved item cost plus helper fee directly to the
+helper. `held`, `released`, and `refunded` are application records in manual
+mode. Need It does not verify, hold, transfer, or automatically refund UPI
+money. The pilot has no approved customer-remedy process; do not use real
+money until the owner defines and verifies one.
 
 | Method | Path | Who | Body → Response |
 | --- | --- | --- | --- |
-| GET | `orders/<id>/payment-status/` | participant | — → `{status, item_cost, helper_fee, total, provider, upi_deep_link?}` |
-| POST | `orders/<id>/pay/` | customer | `{helperFee}` (₹20–50) → `{status:"pending", total, upi_deep_link}`. In D12 mode, generates the universal `upi://pay` intent link (FamPay/GPay/PhonePe/Paytm) and dynamic QR payload. Idempotent |
-| POST | `orders/<id>/confirm-payment/` | both | Customer marks sent; Helper marks confirmed received → `held` (held under collateral guard). Gates `mark-purchased` |
+| GET | `orders/<id>/payment-status/` | participant | — → `{status, item_cost, helper_fee, total, provider, payment_url?, upi_deep_link?, customer_confirmed, helper_confirmed}` |
+| POST | `orders/<id>/pay/` | customer | `{helperFee}` (₹20–50) → `{status:"pending", total, provider, upiDeepLink?, paymentUrl?}`. Manual mode prepares a helper-directed UPI intent; it does not transfer money or attest payment. Idempotent |
+| POST | `orders/<id>/confirm-payment/` | customer or assigned helper | Records that caller's attestation. Manual mode becomes `held` only after both customer and helper attest; this does not verify or hold funds |
 
 ## Helper Collateral & Mobile Admin (D12, D13)
 
@@ -61,8 +64,7 @@ Emails must match `COLLEGE_EMAIL_DOMAINS` (sastra.ac.in in production).
 | --- | --- | --- | --- |
 | GET | `collateral/` | helper | `{collateral_balance, committed_amount, available_balance}` — guard for accepting open requests |
 | GET | `admin/overview/` | staff only | Metrics for `/app/admin` mobile dashboard: live orders, pending reports, active helpers |
-| POST | `admin/collateral/<user_id>/record-deposit/` | staff only | `{amount, notes}` — records helper refundable security deposit |
-| POST | `admin/collateral/<user_id>/refund/` | staff only | `{amount}` — records security deposit return to helper |
+| POST | `admin/collateral/<user_id>/` | staff only | `{amount}` — sets the application collateral value (default ₹200); does not collect or verify funds |
 
 ## Dataset & Analytics (D14)
 

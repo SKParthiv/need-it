@@ -22,12 +22,20 @@ def payment_status(request, order_id):
     if not p:
         # No charge yet — report the ACTIVE provider so clients know which
         # pay UI to render before the payment row exists.
-        return Response({"status": "none", "provider": get_provider().name})
+        return Response({
+            "status": "none",
+            "provider": get_provider().name,
+            "customer_confirmed": False,
+            "helper_confirmed": False,
+        })
     res = {"status": p.status, "item_cost": p.item_cost,
            "helper_fee": p.helper_fee, "total": p.total,
-           "provider": p.provider or get_provider().name}
+           "provider": p.provider or get_provider().name,
+           "payment_url": p.payment_url or None,
+           "customer_confirmed": p.customer_confirmed,
+           "helper_confirmed": p.helper_confirmed}
     # Deep link only in manual mode — gateway mode must use its payment flow.
-    if get_provider().name == "manual" and order.helper and order.helper.upi_id:
+    if res["provider"] == "manual" and order.helper and order.helper.upi_id:
         import urllib.parse
         helper_name = order.helper.get_full_name() or order.helper.username or "Helper"
         params = {
@@ -79,8 +87,14 @@ def pay(request, order_id):
         return Response(
             {"detail": "Online payment is not configured yet. Try again later."},
             status=503)
-    resp = {"status": payment.status, "total": payment.total,
-            "paymentUrl": payment.payment_url or None}
+    resp = {
+        "status": payment.status,
+        "total": payment.total,
+        "paymentUrl": payment.payment_url or None,
+        "provider": payment.provider,
+        "customer_confirmed": payment.customer_confirmed,
+        "helper_confirmed": payment.helper_confirmed,
+    }
     if payment.provider == "manual" and order.helper and order.helper.upi_id:
         import urllib.parse
         helper_name = order.helper.get_full_name() or order.helper.username or "Helper"
@@ -109,7 +123,11 @@ def confirm(request, order_id):
         payment = confirm_payment(payment, request.user)
     except ValueError as error:
         return Response({"detail": str(error)}, status=403)
-    return Response({"status": payment.status})
+    return Response({
+        "status": payment.status,
+        "customer_confirmed": payment.customer_confirmed,
+        "helper_confirmed": payment.helper_confirmed,
+    })
 
 
 # --- Payouts (merchant of record) ------------------------------------------------

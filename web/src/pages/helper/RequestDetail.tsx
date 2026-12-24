@@ -198,10 +198,10 @@ export const RequestDetail: React.FC<RequestDetailProps> = ({
         <div className="p-3 rounded-card bg-brand-teal-light/40 dark:bg-brand-teal/10 border border-brand-teal/20 text-xs text-brand-teal space-y-1">
           <div className="flex items-center gap-1.5 font-bold">
             <ShieldCheck className="w-4 h-4" />
-            <span>Zero Cash Fronting Guarantee</span>
+            <span>Confirm Advance Before Purchase</span>
           </div>
           <p className="text-neutral-secondary">
-            You will send the store’s QR code in chat; the requester pays the cashier directly before you leave the shop.
+            The requester should send the approved total to your UPI account first. Check your account and confirm receipt before you buy.
           </p>
         </div>
       </div>

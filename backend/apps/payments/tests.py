@@ -78,6 +78,9 @@ class PaymentHttpFlowTests(TestCase):
         # Milk is unavailable: only Bread (45) + fee (20) is charged.
         self.assertEqual(resp.json()["total"], 65)
         self.assertEqual(resp.json()["status"], "pending")
+        self.assertEqual(resp.json()["provider"], "manual")
+        self.assertFalse(resp.json()["customer_confirmed"])
+        self.assertFalse(resp.json()["helper_confirmed"])
 
     def test_pay_requires_accepted_order(self):
         self.order.status = "open"
@@ -113,10 +116,28 @@ class PaymentHttpFlowTests(TestCase):
         self._pay()
         url = f"/api/orders/{self.order.id}/confirm-payment/"
         self.client.force_authenticate(self.cust)
-        self.assertEqual(self.client.post(url).status_code, 200)
+        first = self.client.post(url)
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(first.json()["status"], "pending")
+        self.assertTrue(first.json()["customer_confirmed"])
+        self.assertFalse(first.json()["helper_confirmed"])
         self.client.force_authenticate(self.helper)
         resp = self.client.post(url)
         self.assertEqual(resp.json()["status"], "held")
+        self.assertTrue(resp.json()["customer_confirmed"])
+        self.assertTrue(resp.json()["helper_confirmed"])
+
+    def test_payment_status_exposes_persisted_confirmations(self):
+        self._pay()
+        self.client.force_authenticate(self.cust)
+        url = f"/api/orders/{self.order.id}/confirm-payment/"
+        self.client.post(url)
+        status_response = self.client.get(
+            f"/api/orders/{self.order.id}/payment-status/"
+        )
+        self.assertEqual(status_response.status_code, 200)
+        self.assertTrue(status_response.json()["customer_confirmed"])
+        self.assertFalse(status_response.json()["helper_confirmed"])
 
     def test_outsider_cannot_confirm(self):
         self._pay()

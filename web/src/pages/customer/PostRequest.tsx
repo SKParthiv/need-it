@@ -530,7 +530,7 @@ export const PostRequest: React.FC<PostRequestProps> = ({
             <div className="p-3 rounded-input bg-brand-indigo-light/40 dark:bg-brand-indigo/10 border border-brand-indigo/20 text-xs text-brand-indigo flex items-start gap-2">
               <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
               <span>
-                <strong>Zero risk guarantee:</strong> You pay ₹0 if the item cannot be found or if you cancel before purchase.
+                <strong>Direct payment notice:</strong> You pay the helper by UPI in advance. Need It does not hold or automatically refund money; do not transfer real money during the pilot.
               </span>
             </div>
           </div>

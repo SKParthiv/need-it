@@ -49,14 +49,14 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({ onNavigate }) => {
     },
     {
       num: 5,
-      title: 'Approve prices & deposit into escrow',
-      desc: 'Helper confirms actual store total. You deposit funds safely into Need It Escrow. Money is held securely and never released before delivery.',
+      title: 'Approve prices & pay helper by UPI',
+      desc: 'Review the actual prices, then pay the item cost and helper fee directly to the helper. Need It does not hold funds or issue refunds.',
       icon: QrCode
     },
     {
       num: 6,
-      title: 'Confirm with code & release escrow',
-      desc: 'Meet at your pickup point and share your 4-digit handover code. Handover confirmation immediately releases the escrow payout to your helper.',
+      title: 'Confirm handover with a code',
+      desc: 'Meet at your pickup point and show the customer-only 4-digit code. The helper enters it to record handover; it does not release held funds.',
       icon: CheckCircle2
     }
   ];
@@ -82,8 +82,8 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({ onNavigate }) => {
     },
     {
       num: 4,
-      title: 'Check items & send shop QR',
-      desc: 'Buy the items at local stores. Send photos if item is missing. Send the shop’s payment QR code directly in chat.',
+      title: 'Confirm payment & shop',
+      desc: 'Check your UPI account and confirm receipt of the approved advance before you buy. Need It records both parties’ attestations only.',
       icon: QrCode
     },
     {
@@ -94,8 +94,8 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({ onNavigate }) => {
     },
     {
       num: 6,
-      title: 'Verify code & receive fee',
-      desc: 'Enter the customer’s 4-digit code in your app to close the job, and receive your direct UPI helper fee payment.',
+      title: 'Verify handover',
+      desc: 'Enter the customer’s 4-digit code to record handover. The direct UPI payment was sent to you before purchase.',
       icon: CheckCircle2
     }
   ];

@@ -96,7 +96,7 @@ export const About: React.FC<AboutProps> = ({ onNavigate }) => {
             </h3>
             <ul className="text-xs sm:text-sm text-neutral-secondary space-y-1.5">
               <li>• <strong>Trust:</strong> Strictly verified college students; no outsiders.</li>
-              <li>• <strong>Fairness:</strong> Direct shop QR code payment with 0% markups.</li>
+              <li>• <strong>Fairness:</strong> Direct helper UPI payment with 0% platform commission.</li>
               <li>• <strong>Privacy:</strong> Masked phone numbers & read-only chat records.</li>
             </ul>
           </div>

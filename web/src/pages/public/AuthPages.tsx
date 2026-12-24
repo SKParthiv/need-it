@@ -54,7 +54,13 @@ const GoogleSignInButton: React.FC<{ onCredential: (idToken: string) => void }> 
     document.head.appendChild(s);
   }, [clientId]);
 
-  if (!clientId) return null;
+  if (!clientId) {
+    return (
+      <p role="status" className="text-center text-xs text-semantic-danger">
+        Google sign-in is not configured for this site. Set VITE_GOOGLE_CLIENT_ID.
+      </p>
+    );
+  }
   return <div ref={divRef} className="flex justify-center" />;
 };
 

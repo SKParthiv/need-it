@@ -78,10 +78,12 @@ def post_payment_card(order, actor):
         card["upiDeepLink"] = f"upi://pay?{urllib.parse.urlencode(params)}"
         text = ("Payment card — pay the helper directly via UPI (suggested amount "
                 "covers the minimum fee; you pick the helper fee ₹20–50 when "
-                "confirming), then tap \"I've paid\".")
+                "confirming). Mark the transfer sent in the app; the helper "
+                "must confirm receipt.")
     else:
-        text = ("Payment card — pay securely via the link. The platform holds "
-                "the money and releases it to the helper after the handover OTP.")
+        text = ("Payment card — follow the configured provider's payment "
+                "instructions. The payment state reflects that provider; "
+                "do not assume Need It holds or has transferred funds.")
     return ChatMessage.objects.create(
         request=order, sender=actor, is_system_notice=True,
         text=text, card=card)

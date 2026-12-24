@@ -1,10 +1,10 @@
 """
 The payment provider abstraction. The order state machine never talks to a
 gateway directly — it calls this interface, and the active provider is chosen
-by PAYMENT_PROVIDER in settings. The documented pilot uses ManualUPIProvider:
-money moves directly between customer and helper outside the platform. The
-merchant-of-record provider is a separate mode; verify deployment settings
-before assuming which provider is active. Razorpay Route is a stub — see
+by PAYMENT_PROVIDER in settings. The documented pilot uses ManualUPIProvider: money moves directly between
+customer and helper outside the platform. The legacy merchant-of-record
+provider is not the pilot mode and must not be enabled without a separate
+product and operations decision. Razorpay Route is a stub — see
 docs/decisions.md.
 """
 from django.conf import settings
@@ -56,8 +56,8 @@ class PaymentProvider:
 class ManualUPIProvider(PaymentProvider):
     """
     Pilot: no gateway. The app records that both sides confirmed the UPI
-    transfer happened out-of-band. Money is 'held' only as a record, which is
-    enough to gate the state machine until real escrow lands.
+    transfer happened out-of-band. Payment states are application records;
+    they do not prove custody, transfer, or refund.
     """
     name = "manual"
     def create_charge(self, payment):
@@ -80,10 +80,9 @@ class ManualUPIProvider(PaymentProvider):
 
 class RazorpayBaseProvider(PaymentProvider):
     """
-    Merchant of record on a BASE Razorpay account (no Route): the customer
-    pays a Payment Link into the PLATFORM's account; the platform owes the
-    helper a payout (admin console + UPI). True escrow (Route) is RBI
-    turnover-gated — this is the legal collection mode until then.
+    Legacy merchant-of-record implementation, not approved for the current
+    pilot. Enabling it requires a separate product, compliance, and operations
+    decision.
 
     Trust rules:
     - The ONLY thing that marks a payment HELD is the signed webhook
@@ -151,10 +150,8 @@ class RazorpayBaseProvider(PaymentProvider):
 
 class RazorpayRouteProvider(PaymentProvider):
     """
-    Real escrow via Razorpay Route: customer pays into the gateway, funds are
-    HELD, and on handover we call release() to settle to the helper's linked
-    account. TODO once KYC clears — everything below is a stub with the exact
-    seams the state machine already depends on.
+    Future provider stub. No gateway collection, custody, or settlement is
+    implemented here.
     """
     name = "razorpay"
     def create_charge(self, payment):

@@ -54,7 +54,7 @@ export const SiteNavigatorHUD: React.FC<SiteNavigatorHUDProps> = ({
     {
       group: 'B. Web App — Onboarding',
       links: [
-        { label: '1. Verify College Email', path: '/app/verify' },
+        { label: '1. Google Workspace Sign-in', path: '/app/verify' },
         { label: '2. Profile Setup', path: '/app/profile-setup' },
         { label: '3. Mandatory Policy', path: '/app/policy' },
         { label: '4. Choose Initial Role', path: '/app/role' },

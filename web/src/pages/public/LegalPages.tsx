@@ -52,8 +52,8 @@ export const LegalPages: React.FC<LegalPagesProps> = ({ type, onNavigate }) => {
         },
         {
           id: 'cancellation',
-          heading: '3. Cancellations & "Pay ₹0" Guarantee',
-          text: 'Requesters may cancel without cost at any time prior to the helper purchasing items at the counter. If an item cannot be sourced or the store is closed, the requester owes ₹0. Post-purchase cancellations require mutual consent or club council review.'
+          heading: '3. Cancellations & Direct UPI Payment',
+          text: 'An order may be cancelled before purchase under the order rules. UPI transfers go directly to the helper and are not held or automatically refunded by NEEDIT. The pilot has no approved customer-remedy process; do not transfer real money. Post-purchase cancellations require mutual consent or staff review.'
         },
         {
           id: 'disputes',
@@ -74,8 +74,8 @@ export const LegalPages: React.FC<LegalPagesProps> = ({ type, onNavigate }) => {
         },
         {
           id: 'cash',
-          heading: '2. Zero Personal Cash Fronting',
-          text: 'Helpers must never use personal money to purchase goods for unknown requesters. Always upload the retail store’s official cashier UPI QR code in the private chat, ensuring the customer pays the merchant directly.'
+          heading: '2. Verify Direct UPI Advance',
+          text: 'The customer pays the approved item cost and helper fee directly to the helper before purchase. Helpers must verify the transfer in their own UPI account before buying. NEEDIT does not hold funds, verify the transfer, or automatically issue refunds.'
         },
         {
           id: 'handovers',

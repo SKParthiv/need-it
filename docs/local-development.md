@@ -20,7 +20,7 @@ python manage.py runserver        # http://127.0.0.1:8000
 # web client (second terminal)
 cd web
 npm ci
-Copy-Item .env.example .env       # optionally set VITE_GOOGLE_CLIENT_ID
+Copy-Item .env.example .env
 npm run dev                       # http://localhost:3000
 ```
 
@@ -28,10 +28,22 @@ SQLite is the local default (no Postgres install needed). To test against
 real Postgres: `docker compose -f backend/docker-compose.local.yml up postgres`
 and set the `POSTGRES_*` vars in `backend/.env`.
 
-Accounts: use real SASTRA Google sign-in for manual flows. There are no seeded
-or shared demo accounts. For local sign-in, add `http://localhost:3000` to the
-OAuth client's JavaScript origins in Google Cloud Console. Backend tests
-create their own throwaway users in the test database.
+### Local SASTRA Google sign-in
+
+1. Create or use a Google OAuth **Web application** client approved for the
+   SASTRA Workspace.
+2. Add `http://localhost:3000` to its **Authorized JavaScript origins**.
+3. Set the same client ID in `backend/.env` as `GOOGLE_CLIENT_ID` and in
+   `web/.env` as `VITE_GOOGLE_CLIENT_ID`.
+4. Keep `COLLEGE_EMAIL_DOMAINS=sastra.ac.in` in `backend/.env`. The API
+   verifies Google's signed `hd` hosted-domain claim; a matching email address
+   alone does not grant access.
+5. Restart Django and Vite after changing either `.env` file.
+
+The sign-in button reports missing frontend configuration. The API rejects
+Google sign-in if its client ID or college-domain allowlist is missing.
+There are no seeded or shared demo accounts. Backend tests create their own
+throwaway users in the test database.
 
 ## Verify before you push
 

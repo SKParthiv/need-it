@@ -30,37 +30,43 @@ and the guarded write means a stale or double action can never corrupt state.
 
 `none → pending → held → released` · `pending → failed` · `held → refunded`
 
-**Pilot semantics (D12): Helper Collateral + Advance Direct UPI.**
-After the customer approves actual shelf prices, the server posts a payment
-card with a universal UPI deep link (`upi://pay`) and dynamic QR code:
-1. Customer initiates transfer in FamPay/GPay/PhonePe/Paytm and taps "I've Sent Payment" (→ `pending`).
-2. Helper verifies the credit in their bank/UPI app and taps "Confirm Receipt"
-   (→ `held`, an application state based on party attestations; Need It does not
-   hold the funds).
-3. `held` payment unlocks `accepted → purchased` — the helper purchases items
-   at the store using the customer's advance money (helpers never front cash).
-4. Customer meets helper and shows the 4-digit OTP. Helper inputs the code:
-   payment flips to `released`, order is marked `completed`, and the helper's
-   committed collateral is released.
-5. The backend does not implement collateral forfeiture, customer
-   reimbursement, or automatic account bans. The D12 remedy is an unresolved
-   manual operating procedure and blocks a live-money pilot until verified.
-6. Zero commission in pilot (`PLATFORM_CUT_PER_ORDER=0`).
+**Pilot semantics (D12): Helper-directed UPI QR.**
+After the customer approves actual prices, the chat shows a helper-directed
+UPI intent and QR for the approved item cost plus helper fee:
+1. `POST /api/orders/<id>/pay/` creates a `pending` payment record. It does
+   not send money or confirm that the customer paid.
+2. The customer sends the transfer using their UPI app, then calls
+   `POST /api/orders/<id>/confirm-payment/` to attest that it was sent.
+3. The helper checks their own UPI account, then calls the same endpoint to
+   attest that it was received. The record becomes `held` only after both
+   attestations; Need It does not verify, hold, or move funds.
+4. `held` unlocks `accepted → purchased`. The helper uses the advance received
+   directly in their UPI account to purchase items.
+5. At handover, the helper enters the customer's 4-digit OTP. The payment
+   record becomes `released`, the order becomes `completed`, and collateral is
+   uncommitted. No money is released by Need It.
+6. Cancellation can change the application record to `refunded`, but cannot
+   reverse a direct UPI transfer. No customer-remedy or collateral-forfeiture
+   process is implemented. Do not use real money until the owner defines and
+   verifies that process.
+7. Zero commission in pilot (`PLATFORM_CUT_PER_ORDER=0`).
 
 | Payment event | Effect on order |
 |---|---|
-| `held` (both sides attest; manual UPI transfer is off-platform) | Unlocks `accepted → purchased` |
+| `held` (both sides attest; UPI transfer is off-platform) | Unlocks `accepted → purchased`; not proof of transfer or platform custody |
 | `failed` | Order stays `accepted`; customer retries |
-| Timeout (no payment after price approval) | Order auto-releases to `open`, helper cleared, collateral released |
-| OTP confirmed | Release recorded → order `completed` |
-| Ghosting / flake after advance payment | No automated reimbursement path; owner-defined remedy required |
+| Timeout (no payment after price approval) | Order auto-releases to `open`, helper cleared, collateral uncommitted |
+| OTP confirmed | Payment record changes to `released` → order `completed`; no funds move through Need It |
+| Cancel after direct transfer | Application record may say `refunded`; no transfer or automated reimbursement occurs |
+| Ghosting / flake after advance payment | No implemented remedy; live-money use remains blocked |
 
 ## Money rules
 
 - Charge the **actual confirmed amount** (item cost + helper fee), never the expected-price guess.
 - Price approval is **evidence-based**: the helper attaches a shelf/receipt photo (`evidencePhotoUrl` on the item) when proposing a price; the customer approves what they can see. Photos upload straight to Cloudinary with a server-issued signature — our API never proxies bytes.
-- Direct advance payment: Customer pays helper directly via universal `upi://pay` deep link or dynamic QR. Helper shops only with customer's advance funds — helpers never front their own cash.
-- Helper collateral check: the API compares a staff-maintained balance with active order estimates. It does not verify custody or implement forfeiture/reimbursement.
+- Direct advance payment: Customer pays helper directly via universal `upi://pay` deep link or dynamic QR. Helper must verify receipt in their UPI account before buying.
+- Helper collateral check: the API compares an application value (default ₹200, staff-adjustable) with active order estimates. It does not verify custody or implement forfeiture/reimbursement.
+- Future gateway support must use the existing `PaymentProvider` seam. Do not enable a gateway until the provider, custody/refund rules, compliance, and operator process are approved and tested.
 - Handover OTP = attestation. The code is born at `mark_purchased`, renders in the API **only to the customer**, and the helper entering it correctly means the items physically changed hands. 5 wrong codes lock the endpoint (founder unlocks via `/admin/`).
 
 ## The three rules

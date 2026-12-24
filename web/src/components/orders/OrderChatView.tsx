@@ -138,7 +138,9 @@ export const OrderChatView: React.FC<OrderChatViewProps> = ({
     provider?: string;
     upi_deep_link?: string;
     helper_upi_id?: string;
-  }>({ status: 'none' });
+    customer_confirmed?: boolean;
+    helper_confirmed?: boolean;
+  }>({ status: 'none', provider: 'manual' });
   const [isPaying, setIsPaying] = useState(false);
   const [isConfirmingPayment, setIsConfirmingPayment] = useState(false);
   const [paymentError, setPaymentError] = useState('');
@@ -171,7 +173,7 @@ export const OrderChatView: React.FC<OrderChatViewProps> = ({
   const paymentCard = [...liveMessages].reverse().find(
     (m) => m.card && m.card.type === 'payment_card'
   )?.card;
-  const isGateway = false;
+  const isManualPayment = paymentData.provider === 'manual';
 
   useEffect(() => {
     scrollToBottom();
@@ -198,8 +200,10 @@ export const OrderChatView: React.FC<OrderChatViewProps> = ({
       }
     };
     fetchStatus();
+    const timer = setInterval(fetchStatus, 5000);
     return () => {
       isMounted = false;
+      clearInterval(timer);
     };
   }, [orderId, order?.status]);
 
@@ -345,13 +349,34 @@ export const OrderChatView: React.FC<OrderChatViewProps> = ({
     setIsPaying(true);
     setPaymentError('');
     try {
-      await payOrder(order.id, paymentCard?.suggestedFee ?? order.helperFee);
-      setPaymentData((prev) => ({ ...prev, status: 'pending' }));
-      await refreshOrders();
+      const result = await payOrder(order.id, paymentCard?.suggestedFee ?? order.helperFee);
+      setPaymentData((prev) => ({
+        ...prev,
+        status: result.status,
+        total: result.total,
+        provider: result.provider,
+        upi_deep_link: result.upiDeepLink ?? prev.upi_deep_link,
+        helper_upi_id: result.helperUpiId ?? prev.helper_upi_id,
+        customer_confirmed: result.customer_confirmed,
+        helper_confirmed: result.helper_confirmed,
+      }));
     } catch (err: any) {
       setPaymentError(err?.message || 'Payment initiation failed. Try again.');
     } finally {
       setIsPaying(false);
+    }
+  };
+
+  const handleCustomerConfirmPayment = async () => {
+    setIsConfirmingPayment(true);
+    setPaymentError('');
+    try {
+      const result = await confirmPayment(order.id);
+      setPaymentData((prev) => ({ ...prev, ...result }));
+    } catch (err: any) {
+      setPaymentError(err?.message || 'Payment confirmation failed. Try again.');
+    } finally {
+      setIsConfirmingPayment(false);
     }
   };
 
@@ -360,9 +385,8 @@ export const OrderChatView: React.FC<OrderChatViewProps> = ({
     setIsConfirmingPayment(true);
     setPaymentError('');
     try {
-      await confirmPayment(order.id);
-      setPaymentData((prev) => ({ ...prev, status: 'held' }));
-      await refreshOrders();
+      const result = await confirmPayment(order.id);
+      setPaymentData((prev) => ({ ...prev, ...result }));
     } catch (err: any) {
       setPaymentError(err?.message || 'Payment confirmation failed. Try again.');
     } finally {
@@ -429,19 +453,21 @@ export const OrderChatView: React.FC<OrderChatViewProps> = ({
   // No card → no pay UI. Never invent a UPI ID. The client composes the
   // deep link: amount = item cost + the customer's chosen fee (card bounds
   // apply; the payment-status response is authoritative once pay happened).
-  const serverUpiId = paymentData.helper_upi_id || paymentCard?.upiId || '';
+  const serverUpiId = isManualPayment
+    ? paymentData.helper_upi_id || paymentCard?.upiId || ''
+    : '';
   const payableAmount =
     paymentData.total ??
     ((paymentData.item_cost ?? paymentCard?.itemCost ?? actGoodsTotal) +
       (paymentData.helper_fee ?? paymentCard?.suggestedFee ?? order.helperFee));
 
-  const upiDeepLink = paymentData.upi_deep_link || (serverUpiId
+  const upiDeepLink = isManualPayment && (paymentData.upi_deep_link || (serverUpiId
     ? `upi://pay?pa=${encodeURIComponent(serverUpiId)}&pn=${encodeURIComponent(
         order.helperName || 'NeedIt Helper'
       )}&am=${payableAmount}&cu=INR&tn=${encodeURIComponent(
         paymentCard?.note || `Need It order #${order.id}`
       )}`
-    : '');
+    : ''));
 
   const finalTotal = payableAmount;
 
@@ -836,7 +862,7 @@ export const OrderChatView: React.FC<OrderChatViewProps> = ({
                     Advance Direct UPI Payment
                   </h3>
                   <span className="text-[10px] text-neutral-secondary">
-                    Advance UPI (D12) · Guaranteed by Helper Collateral Deposit · ₹0 Platform Fee
+                    Paid directly to the helper · Need It does not hold funds or guarantee refunds
                   </span>
                 </div>
               </div>
@@ -851,8 +877,10 @@ export const OrderChatView: React.FC<OrderChatViewProps> = ({
                     : 'bg-neutral-surface-alt dark:bg-slate-800 text-neutral-ink dark:text-neutral-dark-text'
                 }`}
               >
-                {paymentData.status === 'held' || paymentData.status === 'released'
-                  ? (isGateway ? '✓ Payment Held' : '✓ Payment Confirmed')
+                {!isManualPayment
+                  ? 'Payment method unavailable'
+                  : paymentData.status === 'held' || paymentData.status === 'released'
+                  ? '✓ Receipt attested'
                   : paymentData.status === 'pending'
                   ? '⏳ Payment Pending'
                   : 'Payable'}
@@ -883,10 +911,8 @@ export const OrderChatView: React.FC<OrderChatViewProps> = ({
               </div>
             </div>
 
-            {/* Helper UPI ID with 1-click copy (manual UPI mode only — in
-                gateway mode the customer pays the platform's link and never
-                sees the helper's UPI) */}
-            <div className="p-3 rounded-card bg-neutral-surface-alt dark:bg-slate-800 border border-neutral-border dark:border-slate-700 flex items-center justify-between gap-2 text-xs">
+            {isManualPayment && (
+              <div className="p-3 rounded-card bg-neutral-surface-alt dark:bg-slate-800 border border-neutral-border dark:border-slate-700 flex items-center justify-between gap-2 text-xs">
               <div className="min-w-0">
                 <span className="text-[10px] text-neutral-secondary block">Helper UPI Address</span>
                 <span className="font-mono font-bold text-neutral-ink dark:text-neutral-dark-text truncate block">
@@ -908,30 +934,32 @@ export const OrderChatView: React.FC<OrderChatViewProps> = ({
                   <span>{copiedUpi ? 'Copied' : 'Copy UPI'}</span>
                 </button>
               )}
-            </div>
+              </div>
+            )}
 
-            {/* Server-provided UPI deep link and QR */}
+            {/* Helper-directed UPI payment QR */}
             {upiDeepLink ? (
               <div className="flex flex-col items-center justify-center space-y-3 pt-1">
                 <div className="p-3 bg-white rounded-2xl shadow-md border border-neutral-border inline-block">
                   <ClientQrCode value={upiDeepLink} size={170} />
                 </div>
                 <span className="text-[11px] text-neutral-secondary text-center">
-                  Suggested amount covers the minimum helper fee — you choose the final fee (₹20–50) when you tap I've paid. Scan with FamPay, GPay, PhonePe, or Paytm.
+                  Scan to pay the helper directly. Check the recipient and amount in your UPI app before sending.
                 </span>
 
-                {/* "Pay in UPI app" Button */}
                 <a
                   href={upiDeepLink}
                   className="w-full sm:w-auto px-6 h-11 rounded-btn bg-brand-teal hover:bg-brand-teal-dark text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-sm transition-transform active:scale-[0.98]"
                 >
                   <ExternalLink className="w-4 h-4" />
-                  <span>Pay ₹{finalTotal} in UPI App (FamPay, GPay, PhonePe)</span>
+                  <span>Open UPI app · ₹{finalTotal}</span>
                 </a>
               </div>
             ) : (
               <div className="p-3 text-center text-xs text-neutral-secondary bg-neutral-surface-alt dark:bg-slate-800 rounded-card">
-                Note: Server did not return a helper UPI ID or deep link for this order. Enter the UPI handle directly in your UPI app.
+                {isManualPayment
+                  ? 'Helper UPI details are missing. Ask the helper to add a UPI ID before paying.'
+                  : 'Only direct helper UPI is enabled for this pilot. Do not send funds through another method.'}
               </div>
             )}
 
@@ -947,37 +975,56 @@ export const OrderChatView: React.FC<OrderChatViewProps> = ({
                   {paymentData.status === 'none' ? (
                     <button
                       onClick={handleCustomerPay}
-                      disabled={isPaying}
+                      disabled={isPaying || !isManualPayment}
                       className="w-full h-11 rounded-btn bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-sm disabled:opacity-50"
                     >
                       {isPaying ? (
                         <>
                           <Loader2 className="w-4 h-4 animate-spin" />
-                          <span>{isGateway ? 'Opening Payment...' : 'Recording Payment...'}</span>
+                          <span>Preparing payment...</span>
                         </>
                       ) : (
                         <>
-                          <CheckCircle2 className="w-4 h-4" />
-                          <span>{isGateway ? `Pay ₹${finalTotal} Securely` : `I've Paid ₹${finalTotal}`}</span>
+                          <QrCode className="w-4 h-4" />
+                          <span>Prepare payment</span>
                         </>
                       )}
                     </button>
                   ) : paymentData.status === 'pending' ? (
-                    <div className="p-3 text-center rounded-card bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 space-y-1">
-                      <strong className="block font-bold">{isGateway ? 'Waiting for payment confirmation' : 'Payment marked as sent'}</strong>
-                      <p className="text-[11px]">
-                        {isGateway
-                          ? 'Complete the payment in the Razorpay tab. It confirms automatically — usually seconds.'
-                          : 'Waiting for helper to verify credit in their UPI app. Once confirmed, they will buy your items.'}
-                      </p>
-                    </div>
+                    !isManualPayment ? (
+                      <div className="p-3 text-center rounded-card bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 space-y-1">
+                        <strong className="block font-bold">Payment unavailable</strong>
+                        <p className="text-[11px]">Only direct helper UPI is enabled. Do not send funds through another method.</p>
+                      </div>
+                    ) : paymentData.customer_confirmed ? (
+                      <div className="p-3 text-center rounded-card bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 space-y-1">
+                        <strong className="block font-bold">You marked the transfer as sent</strong>
+                        <p className="text-[11px]">The helper must check their UPI account and confirm receipt.</p>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={handleCustomerConfirmPayment}
+                        disabled={isConfirmingPayment || !upiDeepLink}
+                        className="w-full h-11 rounded-btn bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-sm disabled:opacity-50"
+                      >
+                        {isConfirmingPayment ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            <span>Recording...</span>
+                          </>
+                        ) : (
+                          <>
+                            <CheckCircle2 className="w-4 h-4" />
+                            <span>I've sent ₹{finalTotal} to the helper</span>
+                          </>
+                        )}
+                      </button>
+                    )
                   ) : (
-                <div className="p-3 text-center rounded-card bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-900 dark:text-emerald-200 space-y-1">
-                      <strong className="block font-bold">{isGateway ? '✓ Payment held by Need It' : '✓ Payment confirmed'}</strong>
+                    <div className="p-3 text-center rounded-card bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-900 dark:text-emerald-200 space-y-1">
+                      <strong className="block font-bold">Customer marked sent; helper confirmed receipt</strong>
                       <p className="text-[11px]">
-                        {isGateway
-                          ? `Released to the helper after the handover OTP at ${order.pickupPoint}.`
-                          : `The helper has your payment and is purchasing the items for ${order.pickupPoint}.`}
+                        Need It records these confirmations; it does not verify or hold the transfer.
                       </p>
                     </div>
                   )}
@@ -987,17 +1034,21 @@ export const OrderChatView: React.FC<OrderChatViewProps> = ({
               {/* Helper Actions */}
               {role === 'helper' && (
                 <>
-                  {paymentData.status === 'pending' && isGateway ? (
+                  {!isManualPayment ? (
                     <div className="p-3 text-center rounded-card bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 space-y-1">
-                      <strong className="block font-bold">Waiting for the customer's payment</strong>
+                      <strong className="block font-bold">Payment method unavailable</strong>
                       <p className="text-[11px]">
-                        The gateway confirms it automatically — do NOT buy anything until you see "Payment held".
+                        Only direct helper UPI is enabled. Do not send funds or purchase items.
                       </p>
                     </div>
-                  ) : paymentData.status === 'pending' ? (
+                  ) : paymentData.status === 'pending' && paymentData.helper_confirmed ? (
+                    <div className="p-3 text-center rounded-card bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200">
+                      You confirmed receipt. Waiting for the customer's sent-payment confirmation.
+                    </div>
+                  ) : paymentData.status === 'pending' && paymentData.customer_confirmed ? (
                     <div className="space-y-2">
                       <p className="text-xs text-neutral-ink dark:text-neutral-dark-text font-semibold text-center">
-                        Customer marked that they sent ₹{finalTotal}. Check your bank app:
+                        Customer marked ₹{finalTotal} as sent. Check your UPI account before confirming:
                       </p>
                       <button
                         onClick={handleHelperConfirmPayment}
@@ -1017,10 +1068,14 @@ export const OrderChatView: React.FC<OrderChatViewProps> = ({
                         )}
                       </button>
                     </div>
+                  ) : paymentData.status === 'pending' ? (
+                    <div className="p-3 text-center rounded-card bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200">
+                      Waiting for the customer to mark the UPI transfer as sent.
+                    </div>
                   ) : paymentData.status === 'held' || paymentData.status === 'released' ? (
                     <div className="space-y-2">
                       <div className="p-3 text-center rounded-card bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-900 dark:text-emerald-200">
-                        <strong>✓ Payment confirmed in your account.</strong> Buy the items, then mark them purchased.
+                        <strong>✓ Customer marked sent; you confirmed receipt.</strong> Need It records these attestations only; buy the items, then mark them purchased.
                       </div>
                       {order.status === 'accepted' && (
                         <button
@@ -1264,7 +1319,7 @@ export const OrderChatView: React.FC<OrderChatViewProps> = ({
                         className="w-36 h-36 object-cover rounded mx-auto"
                       />
                       <span className="text-[10px] text-neutral-secondary text-center block mt-1">
-                        Cashier QR Standee
+                        Payment QR provided in the order
                       </span>
                     </div>
                   )}

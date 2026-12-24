@@ -49,13 +49,11 @@ maintain.
 ## D12 — Pilot money v3: helper collateral + advance direct UPI (2026-10-19)
 
 **Decision:** Platform touches zero money. Escrow and Merchant-of-Record (MoR)
-via payment links (D9) are replaced for the pilot by **Direct Advance UPI**
-backed by **Helper Collateral (Security Deposit)**:
-1. Helpers hold a founder-verified refundable security balance (e.g. ₹200,
-   a ledger record — no money moves in the pilot) before accepting orders.
-   An order's expected total cannot exceed the helper's uncommitted
-   collateral (deposit minus the expected totals of their other active
-   orders).
+via payment links (D9) are replaced for the pilot by **Direct Advance UPI**.
+The helper collateral value is application data (default ₹200, staff-adjustable),
+not verified funds, custody, insurance, or a customer guarantee:
+1. The backend checks a helper's uncommitted application collateral value
+   before accepting an order. It does not collect or verify a deposit.
 2. Helper proposes actual store prices with shelf photos; customer approves.
 3. Customer pays the helper directly in advance via a universal UPI deep link
    (`upi://pay?pa=...&am=...&cu=INR&tn=...` covering FamPay, Google Pay,
@@ -63,9 +61,9 @@ backed by **Helper Collateral (Security Deposit)**:
 4. Helper verifies credit in their UPI app, marks payment received, and buys
    the items with the customer's advance money (zero cash fronted by helper).
 5. Delivery is attested via the customer's 4-digit OTP.
-6. Customer safety guarantee: If a helper takes the advance and ghosts, the
-   customer is reimbursed from the helper's security deposit, and the helper's
-   verified SASTRA student account is permanently banned and reported.
+6. There is no implemented customer reimbursement, collateral forfeiture, or
+   automatic account ban/report process. The owner must define and verify a
+   customer-remedy process before any live-money use.
 7. Commission: ₹0 during the pilot to maximize liquidity. Collateral balance
    serves as the seamless deduction seam for post-pilot commission.
 
@@ -81,18 +79,24 @@ unincorporated student pilot.
 student's preferred app natively, including FamPay and student neo-banks,
 without gateway transaction fees (~2%).
 
-**Cost:** Platform founders hold and track helper collateral deposits manually;
-new helpers face the initial friction of depositing ₹200 (refundable) before
-taking orders.
+**Cost:** Staff must maintain the collateral value manually. It does not prove
+that money is held or available to reimburse a customer.
 
 **Phase 0 implementation caveat:** The current backend stores a staff-set
 collateral balance and records manual UPI attestations; it does not collect or
 verify deposits, transfer refunds, forfeit collateral, reimburse customers, or
 automatically ban/report a helper. The `refunded` state in manual mode is only
-an application record, not proof that money was returned. The D12 customer
-remedy is therefore not operationally implemented. Do not represent it as a
-guarantee or run a live-money pilot until the owner defines and verifies the
-manual custody, dispute, refund, and enforcement process.
+an application record, not proof that money was returned. No customer remedy
+is operationally implemented. Do not represent collateral as a guarantee or
+run a live-money pilot until the owner defines and verifies the manual
+dispute, refund, and enforcement process.
+
+The current QR is a helper-directed UPI intent for the approved item cost plus
+helper fee. It is not a payment-gateway QR: Need It does not receive or hold
+the transfer. `PaymentProvider` remains the upgrade seam, but runtime settings currently
+reject every provider except `manual`; gateway credentials alone cannot
+activate checkout. A gateway requires a separate approved product, compliance,
+custody, refund, and operations plan before a future release.
 
 ---
 
@@ -122,9 +126,10 @@ getting a quick bespoke endpoint. That's the point.
 **Decision:** The web client offers exactly one way in — "Continue with
 Google" on a SASTRA Workspace account (server verifies signature, audience,
 `email_verified`, and `hd` domain). The email/password form was removed from
-the client (endpoints remain for tests/ops). Seed/demo accounts are banned
-everywhere: `seed_test_accounts.py` deleted, production database purged of
-all fake users. First sign-in auto-creates the verified account.
+the client; legacy email/password endpoints return `410 Gone`. Seed/demo
+accounts are banned everywhere: `seed_test_accounts.py` deleted, production
+database purged of all fake users. First sign-in auto-creates the verified
+account.
 
 **Why over password registration:** Real accounts only — every order maps to
 a real student; no verification-email dependency (SendGrid becomes
@@ -222,12 +227,14 @@ pilot scale; revisit at commission launch.
 
 ---
 
-## D6 — Email provider: SendGrid, not Brevo (2026-10-12)
+## ~~D6 — Email provider: SendGrid, not Brevo (2026-10-12)~~ → superseded by Google Workspace-only sign-in
 
-**Decision:** Verification emails go through SendGrid's HTTP API
+**Historical decision (retired):** Verification emails went through SendGrid's HTTP API
 (`SENDGRID_API_KEY`, 100/day free, single-sender Gmail verification). The
 Brevo branch stays in settings as a fallback, but the default and the docs
-point at SendGrid.
+pointed at SendGrid. Neither provider is configured or used now: account
+creation and student verification happen through the SASTRA Google Workspace
+ID-token flow. Legacy email/password endpoints return `410 Gone`.
 
 **Why:** First production deploy: Brevo risk-flagged the account (signup
 from a shared campus IP) and applied a **mandatory IP allowlist to API

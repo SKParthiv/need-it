@@ -146,8 +146,8 @@ export const mockClubReports: ClubReport[] = [
 export const mockClubUsers: CampusUser[] = [
   {
     id: 'usr-1',
-    name: 'Aarav Sharma',
-    collegeEmail: '125004092@sastra.ac.in',
+    name: 'Student One',
+    collegeEmail: 'student1@example.com',
     hostelBlock: 'Block A',
     role: 'customer',
     isVerified: true,
@@ -157,8 +157,8 @@ export const mockClubUsers: CampusUser[] = [
   },
   {
     id: 'usr-2',
-    name: 'Priya Kulkarni',
-    collegeEmail: '125004118@sastra.ac.in',
+    name: 'Student Two',
+    collegeEmail: 'student2@example.com',
     hostelBlock: 'Block C',
     role: 'helper',
     isVerified: true,
@@ -168,8 +168,8 @@ export const mockClubUsers: CampusUser[] = [
   },
   {
     id: 'usr-3',
-    name: 'Karthik Nambiar',
-    collegeEmail: '124008120@sastra.ac.in',
+    name: 'Student Three',
+    collegeEmail: 'student3@example.com',
     hostelBlock: 'Block D',
     role: 'helper',
     isVerified: true,
@@ -179,8 +179,8 @@ export const mockClubUsers: CampusUser[] = [
   },
   {
     id: 'usr-4',
-    name: 'Rohan Verma',
-    collegeEmail: '125012045@sastra.ac.in',
+    name: 'Student Four',
+    collegeEmail: 'student4@example.com',
     hostelBlock: 'Block C',
     role: 'customer',
     isVerified: true,
@@ -190,8 +190,8 @@ export const mockClubUsers: CampusUser[] = [
   },
   {
     id: 'usr-5',
-    name: 'Rajat Mehra',
-    collegeEmail: '123005080@sastra.ac.in',
+    name: 'Student Five',
+    collegeEmail: 'student5@example.com',
     hostelBlock: 'Unknown',
     role: 'customer',
     isVerified: false,

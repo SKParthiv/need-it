@@ -12,7 +12,7 @@ wins — update this file in the same PR.
 | Hosting | Render free web service | 512 MB, sleeps after 15 min idle, no shell |
 | Web client | Cloudflare Pages | static build of `web/` |
 | Photos | Cloudinary | signed direct uploads from the client; API stores URLs only |
-| Email | SendGrid HTTP API | only for the password-register path; Google sign-in needs none |
+| Email | None | Google Workspace sign-in only; legacy email-auth endpoints return 410 |
 | Push | none yet | FCM planned with the mobile app |
 | Background jobs | none | `sweep_stale_accepted()` runs lazily on every feed read |
 
@@ -39,16 +39,17 @@ render.yaml    Render Blueprint (the whole infra definition)
 Google `id_token`; the server verifies signature, audience, `email_verified`,
 and hosted domain `hd ∈ COLLEGE_EMAIL_DOMAINS` (sastra.ac.in in prod), then
 auto-creates the account on first sign-in. There are no seeded or demo users.
-Password register/login endpoints exist only for backend tests and ops scripts;
-the web client does not expose them. `Authorization: Token <key>` on every
-call after that.
+Legacy password register/login endpoints return `410 Gone`; the web client
+has no email-auth path.
+`Authorization: Token <key>` is sent on every call after sign-in.
 
 ## The invariants (enforced in code, tested)
 
 1. **Payment-receipt gate** — an order becomes `purchased` only when its
    payment is `held`. With the pilot's `manual` provider, `held` records
    customer/helper attestations about a direct UPI transfer; Need It does not
-   custody those funds.
+   custody those funds. Runtime settings reject non-`manual` providers; a
+   future gateway needs an approved product and operations release.
 2. **Guarded transitions** — every status move is a guarded UPDATE checking the
    expected current status; zero rows affected = conflict, not silent success.
 3. **One helper** — accept is atomic; a second accept gets a 409.
@@ -65,19 +66,22 @@ call after that.
 ## Payment provider seam
 
 The state machine never touches a gateway directly. It calls the `PaymentProvider`
-interface (`apps/payments/providers.py`); `PAYMENT_PROVIDER` picks the mode.
+interface (`apps/payments/providers.py`). Runtime configuration currently accepts
+only `PAYMENT_PROVIDER=manual`; other values fail startup.
 
 - **`manual`** (`advance_upi`, documented pilot mode per D12) — Direct Advance
   UPI. The backend composes a universal `upi://pay` deep link; the customer
-  pays the helper outside the platform, and both sides attest in the app.
-  `held` is not platform custody. Collateral is a staff-maintained balance,
-  not a payment or reimbursement system. No automated collateral forfeiture
-  or customer reimbursement is implemented.
-- **`razorpay_base`** (D9) — Merchant of record on a BASE Razorpay account:
+  pays the helper outside the platform, then customer and helper attest in the
+  app. `held`, `released`, and `refunded` are application records, not proof
+  that funds moved. Collateral is an app value (default ₹200,
+  staff-adjustable), not custody or reimbursement. No automatic transfer or
+  refund is implemented.
+- **`razorpay_base`** (legacy D9 implementation; not the pilot) — Merchant of
+  record on a BASE Razorpay account:
   `/pay` creates a Razorpay Payment Link into the platform account; the
   **signed webhook** is the only thing that marks money `held`. Do not enable
-  it for the pilot without a separate product, compliance, and operations
-  decision.
+  it: provider access and approved custody, refund, compliance, and operations
+  are not available for the current pilot.
 - **`razorpay_route`** (stub) — True gateway escrow. Blocked by RBI's PA
   guidelines (₹40L domestic turnover, enforced Jan 1 2026) — the stub is the
   marked seam for that future.

@@ -76,43 +76,6 @@ async function apiFetch<T = any>(endpoint: string, options: RequestInit = {}): P
 
 export const api = {
   // --- Auth ---
-  // Real auth only: the backend checks the password and issues the token.
-  // No client-side shortcuts, no seeded-password fallbacks.
-  async login(email: string, password: string) {
-    const res = await apiFetch<{ token: string; user: any }>('/auth/login/', {
-      method: 'POST',
-      body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
-    });
-    setStoredAuth(res.token, res.user);
-    return res;
-  },
-
-  async register(data: {
-    email: string;
-    password: string;
-    role: 'customer' | 'helper';
-    first_name?: string;
-    last_name?: string;
-    hostel_block?: string;
-    pickup_point?: string;
-  }) {
-    const res = await apiFetch<{ user: any; verification_token: string }>('/auth/register/', {
-      method: 'POST',
-      body: JSON.stringify({
-        ...data,
-        email: data.email.trim().toLowerCase(),
-        policy_accept: true,
-      }),
-    });
-    // Pilot mode returns the verification token in the response (DEBUG /
-    // no-SMTP); auto-verify so registration completes in one step.
-    if (res.verification_token) {
-      await this.verifyEmail(res.verification_token);
-    }
-    // Then log in with the credentials the user just chose
-    return this.login(data.email, data.password);
-  },
-
   // Google Workspace sign-in: the backend verifies the ID token against
   // GOOGLE_CLIENT_ID, enforces the @sastra.ac.in hosted domain, and
   // auto-verifies the student. `role` is required only on FIRST sign-in.
@@ -123,13 +86,6 @@ export const api = {
     });
     setStoredAuth(res.token, res.user);
     return res;
-  },
-
-  async verifyEmail(token: string) {
-    return apiFetch('/auth/verify-email/', {
-      method: 'POST',
-      body: JSON.stringify({ token }),
-    });
   },
 
   async getMe() {
@@ -292,6 +248,9 @@ export const api = {
       provider?: string;
       upi_deep_link?: string;
       helper_upi_id?: string;
+      payment_url?: string | null;
+      customer_confirmed?: boolean;
+      helper_confirmed?: boolean;
     }>(`/orders/${orderId}/payment-status/`);
   },
 
@@ -299,8 +258,12 @@ export const api = {
     return apiFetch<{
       status: string;
       total: number;
+      provider: string;
+      paymentUrl?: string | null;
       upiDeepLink?: string;
       helperUpiId?: string;
+      customer_confirmed: boolean;
+      helper_confirmed: boolean;
     }>(`/orders/${orderId}/pay/`, {
       method: 'POST',
       body: JSON.stringify({ helperFee }),
@@ -308,7 +271,11 @@ export const api = {
   },
 
   async confirmPayment(orderId: string | number) {
-    return apiFetch<{ status: string }>(`/orders/${orderId}/confirm-payment/`, {
+    return apiFetch<{
+      status: string;
+      customer_confirmed: boolean;
+      helper_confirmed: boolean;
+    }>(`/orders/${orderId}/confirm-payment/`, {
       method: 'POST',
     });
   },

@@ -20,7 +20,7 @@ export const FAQ: React.FC<FAQProps> = ({ onNavigate }) => {
         },
         {
           q: 'Can I switch between being a Customer and a Helper?',
-          a: 'Yes! One account holds both capabilities. You can seamlessly switch between "Customer" and "Helper" modes using the persistent top toggle at any time.'
+          a: 'No. Choose customer or helper when you first sign in with Google. The account keeps that role.'
         },
         {
           q: 'Is there an upfront subscription fee?',
@@ -28,7 +28,7 @@ export const FAQ: React.FC<FAQProps> = ({ onNavigate }) => {
         },
         {
           q: 'How does student verification work?',
-          a: 'When signing up, you enter your SASTRA email address (your_reg_no@sastra.ac.in). A one-time verification code is sent directly to your inbox. Once verified, your student badge is activated.'
+          a: 'Select Continue with Google and use your SASTRA Workspace account. The server verifies Google’s signed hosted-domain claim for sastra.ac.in; an email address alone is not enough.'
         }
       ]
     },
@@ -87,11 +87,11 @@ export const FAQ: React.FC<FAQProps> = ({ onNavigate }) => {
         },
         {
           q: 'How do I pay for the items purchased?',
-          a: 'The helper sends the store’s actual cashier UPI QR code in the private chat. You scan and pay the merchant directly via your UPI app.'
+          a: 'After approving actual prices, scan the helper-directed UPI QR or open it in your UPI app. The item cost and helper fee go directly to the helper before purchase; Need It does not hold funds.'
         },
         {
           q: 'When do I pay the helper fee?',
-          a: 'The helper fee is paid directly to the helper via UPI only after the physical handover is confirmed using the 4-digit code.'
+          a: 'The helper fee is included in the direct advance UPI payment with the approved item cost.'
         },
         {
           q: 'Does NEEDIT charge a platform fee or transaction commission?',
@@ -129,7 +129,7 @@ export const FAQ: React.FC<FAQProps> = ({ onNavigate }) => {
       questions: [
         {
           q: 'What if the store is out of stock?',
-          a: 'The helper takes a quick photo of available alternatives. You receive equal "Approve" or "Decline" buttons. If you decline, you pay ₹0.'
+          a: 'Unavailable items are excluded before payment. Need It does not automatically return UPI money already sent; the pilot has no approved refund process, so do not transfer real money.'
         },
         {
           q: 'Can I cancel an order after the helper has already bought the items?',

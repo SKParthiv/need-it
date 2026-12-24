@@ -20,13 +20,12 @@ Ground rules:
 
 | Actor | How they're created | What they do |
 |---|---|---|
-| **Customer** | Google sign-in (or register) with `role: "customer"` | Posts errand requests, approves prices, pays helper directly in advance, shows the OTP |
-| **Helper** | Same, `role: "helper"` | Has a staff-maintained collateral balance, browses feed, accepts, uploads price evidence, confirms direct UPI receipt, shops, enters the OTP |
+| **Customer** | Google sign-in with `role: "customer"` | Posts errand requests, approves prices, pays helper directly in advance, shows the OTP |
+| **Helper** | Same, `role: "helper"` | Has an app collateral value (default ₹200, staff-adjustable; not verified funds), browses feed, accepts, uploads price evidence, confirms direct UPI receipt, shops, enters the OTP |
 | **Founder/admin** | `ensure_admin` command | `/app/admin` staff console & Django `/admin/`: disputes, collateral balances, trust thresholds, OTP unlocks |
 
-One account = one role, chosen at sign-up. A person who wants both makes
-two accounts (two roll emails is impossible by design — one email = one
-account).
+One account = one role, chosen at first sign-in. An existing account keeps
+its original role; role selection is not an authorization boundary.
 
 ## 2. Auth (Google-first)
 
@@ -43,9 +42,8 @@ student already has a Google account on their roll address
 4. Response: `{ token, user }` — first-time sign-ins get the account
    created from the Google profile (role from the request body).
 
-Fallback (kept working, not the primary UX): password register/login
-(`auth/register/`, `auth/login/`) with email-link verification
-(`auth/verify/`, `auth/resend-verification/`).
+There is no password registration or email-code fallback. Legacy email-auth
+endpoints return `410 Gone`; use the Google Workspace flow above.
 
 Profile: `GET/PATCH /api/me/` — `upi_id` (helpers must set this to get
 paid), `hostel_block`, `pickup_point`, `collateral_balance`.
@@ -62,22 +60,23 @@ States: `open → accepted → purchased → handed_over → completed`
 | 3 | Helper | Accept | `POST /api/requests/<id>/accept/` | `accepted` — atomic lock; loser gets 409 |
 | 4 | Helper | Per item: propose actual price **with a shelf/receipt photo** | photo: §5, then `POST /api/requests/<id>/items/<item_id>/propose-price/` | `accepted`, prices `pending` |
 | 5 | Customer | See photos + prices, approve (or reject → helper revises) | `POST .../items/<item_id>/approve-price/` | all items approved → order payable |
-| 6 | Customer | **Pay helper advance directly (D12)**: when all items are approved, server posts a **payment card message into order chat**. Customer taps **"Pay in UPI App"** (opens native app chooser: FamPay, GPay, PhonePe, Paytm) or scans the dynamic QR. Customer taps "I've Sent Payment" | `POST /api/orders/<id>/pay/` | payment `pending` |
-| 7 | Helper | Verifies credit in their UPI app, taps "Confirm Receipt" (money is in hand; helper never fronts cash) | `POST /api/orders/<id>/confirm-payment/` | payment `held` (collateral-guarded) |
+| 6 | Customer | **Prepare direct helper UPI payment (D12)**: when prices are approved, scan the helper's UPI QR or open its UPI intent. Start the payment record, send the transfer in the UPI app, then explicitly confirm it was sent | `POST /api/orders/<id>/pay/`, then `POST /api/orders/<id>/confirm-payment/` | payment `pending`; customer's attestation is recorded |
+| 7 | Helper | Checks the actual UPI account, then confirms receipt. Need It records both parties' attestations; it does not verify or hold the transfer | `POST /api/orders/<id>/confirm-payment/` | payment `held` only after both attest |
 | 8 | Helper | Shop using customer's advance money, then mark purchased — **the OTP is born here** | `POST /api/requests/<id>/mark-purchased/` | `purchased` |
 | 9 | Customer | Meet the helper, **show** the 4-digit OTP (rendered only to the customer) | `GET /api/requests/<id>/` | — |
-| 10 | Helper | Enter the OTP | `POST /api/requests/<id>/confirm-handover/` `{code}` | `handed_over → completed`, payment `released`, collateral uncommitted |
+| 10 | Helper | Enter the OTP | `POST /api/requests/<id>/confirm-handover/` `{code}` | `handed_over → completed`; payment record becomes `released`, collateral uncommitted |
 
 Rules the backend enforces (clients must respect, never duplicate):
 - Helper must hold active uncommitted collateral $\ge$ order item cost to accept.
 - Exactly one helper can accept (guarded write; race loser sees 409).
-- `held` payment (advance confirmed received by helper) is the hard gate for
-  `mark-purchased`. In manual mode this is an app state based on both parties'
-  attestations; Need It does not hold or verify the transferred funds.
+- `held` payment (customer and helper attestations) is the hard gate for
+  `mark-purchased`. In manual mode it is an application state only; Need It
+  does not hold, verify, or move the transferred funds.
 - The collateral value is a staff-maintained balance, not proof of funds held.
   The backend does not implement collateral forfeiture, customer reimbursement,
   or automatic account bans. These unresolved procedures block a live-money
-  pilot; do not promise an automatic refund or guarantee.
+  pilot; do not promise an automatic refund or guarantee. Do not use real
+  money until the owner defines and verifies the customer-remedy process.
 - Handover OTP: Wrong OTP × 5 → handover endpoint locks; admin unlocks.
 - Payment timeout: no payment within `PAYMENT_TIMEOUT_MINUTES` (30) of
   price approval → order auto-returns to `open`, helper cleared, both
@@ -104,13 +103,13 @@ a chat message with `isSystemNotice: true` and a `card` object:
   "type": "payment_card",
   "orderId": 14,
   "payMode": "advance_upi",
-  "upiId": "helper@okhdfcbank",
-  "helperName": "S K Parthiv",
+  "upiId": "student1@example.com",
+  "helperName": "Student Helper",
   "itemCost": 95,
   "helperFee": 20,
   "total": 115,
   "currency": "INR",
-  "upiDeepLink": "upi://pay?pa=helper@okhdfcbank&pn=S%20K%20Parthiv&am=115.00&cu=INR&tn=NeedIt%20Order%2314",
+  "upiDeepLink": "upi://pay?pa=student1%40example.com&pn=Student%20Helper&am=115.00&cu=INR&tn=NeedIt%20Order%2314",
   "note": "Need It order #14"
 }
 ```
@@ -119,7 +118,9 @@ a chat message with `isSystemNotice: true` and a `card` object:
   - Universal UPI Intent (`upiDeepLink`): The client renders a prominent **"Pay ₹115 in UPI App"** button that invokes the OS application chooser directly into **FamPay, Google Pay, PhonePe, Paytm, or CRED** with payee and amount pre-filled.
   - Dynamic QR Code: Rendered client-side from `upiDeepLink` for desktop/laptop customers scanning with a phone.
   - 1-Click Copy: Helper's UPI ID (`upiId`) can be copied to clipboard as a manual fallback.
-  - Confirmation states: Customer taps *"I've Sent Payment"*, Helper taps *"Confirm Payment Received"*. Once both attest, payment flips to `held` under collateral guard, unlocking `mark-purchased`.
+  - Customer creates the payment record, sends the UPI transfer, then taps *"I've sent payment"*. The helper checks their UPI account and taps *"Confirm receipt"*. The API persists each attestation; once both exist, payment becomes `held` and unlocks `mark-purchased`.
+  - `held` and `released` describe application records only. They are not gateway confirmations, custody, or proof that funds moved.
+  - Cancellation can change the app's payment record but cannot reverse a direct UPI transfer. There is no automatic refund.
 - A repriced re-approval posts a fresh card — **the latest card wins**. If the helper has no `upi_id`, a plain warning card is displayed prompting the helper to set their UPI ID in profile before payment can proceed.
 
 ## 5. Photos (Cloudinary, direct upload)
