@@ -15,8 +15,8 @@ consolidation is completed.
      PostgreSQL 16.
    - `web` — `npm ci`, TypeScript check, and production build.
 4. Merge only after both checks pass and review comments are resolved. Do not
-   push directly to `main` or force-push. Branch protection is not configured
-   yet; see repository-owner setup below.
+   push directly to `main` or force-push. `main` is protected with the checks
+   and review requirements listed below.
 5. Use short-lived branches; do not create `develop`, `release`, or `staging`
    branches without a real staging environment and a separate decision.
 
