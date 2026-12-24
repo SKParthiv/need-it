@@ -6,6 +6,55 @@ successor — because the reasoning is the valuable part.
 
 ---
 
+## D15 — Small real-money demo: helper UPI + manually held helper collateral (2026-12-24)
+
+**Decision:** Supersede D12's no-custody pilot rule for a tightly capped demo.
+Customers pay helpers directly by a helper-uploaded UPI QR; Need It does not
+collect customer payment. Helpers choose a collateral amount of at least ₹100
+with no configured maximum, submit the amount and transfer reference, and pay
+to an admin-configured deposit QR. Staff verifies receipts in the designated
+account and approves or declines each submission with a logged explanation.
+Unapproved deposits never count as collateral. Declined helper registration
+is disabled with a reason and can be resubmitted.
+
+The demo enforces a ₹50 maximum for the full customer payment (items plus
+helper fee). Multiple orders may overlap: each order is checked individually
+against the helper's verified collateral, not against an aggregate reservation.
+This intentionally permits aggregate exposure above the deposit; any
+reimbursement shortfall is queued for staff to resolve. A helper whose
+verified balance falls below the ₹100 minimum after a reimbursement cannot
+accept or receive payment for new orders until an approved top-up restores the
+minimum. Existing orders are not silently cancelled.
+
+Customers select an exact delivery date/time in Asia/Kolkata. A helper accepts
+that time or proposes another for customer approval. If the order has no
+completed handover OTP by the agreed deadline, API-triggered lazy processing
+flags it for staff review; it does not issue an automatic refund. Staff
+manually reviews and records a full customer reimbursement, including the
+transfer reference and resolution note. The customer need not file a report
+for an overdue order to enter the queue.
+
+**Why:** A small, manually operated demo can test direct UPI and helper
+accountability without a gateway integration. The platform must not claim
+that a transfer or collateral is verified until staff confirms the deposit;
+the app does not connect to the account or move money. The ₹50 cap limits
+customer exposure for this trial, while the admin queue records the manual
+process.
+
+**Cost and limits:** This is a real-funds custody and reimbursement workflow,
+even though the customer pays the helper directly. Staff must verify deposits,
+manage reimbursements and shortfalls, and reconcile the account. Expired
+orders are flagged only when API traffic triggers the lazy sweep; there is no
+background scheduler or exact-time alert. Existing application-value
+collateral is not proof of money and does not migrate into verified deposits.
+The existing `PaymentProvider` abstraction remains the upgrade seam, but
+startup accepts only `PAYMENT_PROVIDER=manual`; credentials cannot enable
+Razorpay. Do not expand the pilot or describe collateral as a guarantee beyond
+this manual process without a separate product, operational, and compliance
+review.
+
+---
+
 ## D14 — Anonymized errand dataset pipeline for future AI (2026-10-19)
 
 **Decision:** Zero AI model execution in the pilot. The system focuses
@@ -31,8 +80,9 @@ volume (1,000+ orders) is logged.
 
 **Decision:** The platform provides a responsive, mobile-friendly admin page
 inside the React app (`/app/admin`) strictly gated by Django's `user.is_staff`
-claim (verified via `/api/me/`). It allows founders to review dispute reports,
-manage helper collateral balances, and monitor live orders from their phones.
+claim (verified via `/api/me/`). It allows founders to review dispute reports, monitor live orders, and use
+staff-only operations from their phones. D15 replaces direct collateral
+balance edits with deposit review and adds the overdue reimbursement queue.
 Clarifies `userflow-v2.md` §8: the ban was on *unauthenticated dev backdoors*
 (such as PR #33), not on legitimate, authenticated staff operations.
 
@@ -46,7 +96,7 @@ maintain.
 
 ---
 
-## D12 — Pilot money v3: helper collateral + advance direct UPI (2026-10-19)
+## ~~D12 — Pilot money v3: helper collateral + advance direct UPI (2026-10-19)~~ → superseded by D15 (small real-money demo)
 
 **Decision:** Platform touches zero money. Escrow and Merchant-of-Record (MoR)
 via payment links (D9) are replaced for the pilot by **Direct Advance UPI**.

@@ -19,7 +19,11 @@ def feed(request):
 
 @api_view(["GET"])
 def my_requests(request):
-    reqs = Request.objects.filter(customer=request.user).prefetch_related("items").order_by("-created_at")
+    if request.user.role == "helper":
+        reqs = Request.objects.filter(helper=request.user)
+    else:
+        reqs = Request.objects.filter(customer=request.user)
+    reqs = reqs.prefetch_related("items").order_by("-created_at")
     return Response(RequestSerializer(reqs, many=True, context={"request": request}).data)
 
 
@@ -62,6 +66,33 @@ def accept(request, pk):
     except services.IllegalTransition as error:
         return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
     return Response({"id": obj.id, "status": obj.status})
+
+
+@api_view(["POST"])
+def propose_deadline(request, pk):
+    from rest_framework import serializers
+    deadline = serializers.DateTimeField().run_validation(request.data.get("neededBy"))
+    try:
+        obj = services.propose_deadline(pk, request.user, deadline)
+    except services.ConflictLost as error:
+        return Response({"detail": str(error)}, status=status.HTTP_409_CONFLICT)
+    except services.IllegalTransition as error:
+        return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+    return Response({"id": obj.id, "status": obj.status, "proposedNeededBy": obj.proposed_needed_by})
+
+
+@api_view(["POST"])
+def respond_to_deadline(request, pk):
+    approve = request.data.get("approve")
+    if not isinstance(approve, bool):
+        return Response({"detail": "approve must be a boolean."}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        obj = services.respond_to_deadline(pk, request.user, approve)
+    except services.ConflictLost as error:
+        return Response({"detail": str(error)}, status=status.HTTP_409_CONFLICT)
+    except services.IllegalTransition as error:
+        return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+    return Response({"id": obj.id, "status": obj.status, "neededBy": obj.needed_by})
 
 
 @api_view(["POST"])

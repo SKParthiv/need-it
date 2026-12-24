@@ -65,11 +65,11 @@ ephemeral PostgreSQL 16 service. Local tests still use SQLite unless
 
 Both workflows run on every pull request and every push to `main`, without
 path filters. This keeps their check results available for branch protection
-on unrelated file changes. The `main` branch is still unprotected until the
-repository owner configures the approved checks; a green run alone is not
-merge approval. The manual Render deploy workflow cannot deploy until the
-owner creates the `production` GitHub environment and configures its secret.
-After setup, it checks both workflows for the exact commit. See
+on unrelated file changes. The protected `main` branch requires `test` and
+`web`, one CODEOWNER approval, and resolved conversations; a green run alone
+is not merge approval. The manual Render deploy workflow requires the
+`production` GitHub environment and its deploy-hook secret. After setup, it
+checks both workflows for the exact commit. See
 [`deployment-lifecycle.md`](deployment-lifecycle.md) for branch protection,
 environment setup, dispatch, and rollback steps. Cloudflare Pages remains a
 separate deployment until web/API co-hosting is completed.
@@ -108,19 +108,25 @@ checks, and close the old PR only after the replacement is ready for review.
 
 Use two authorized SASTRA test accounts. Do not send real money during a
 local or staging smoke test unless the owner has approved a controlled
-procedure. Before the helper accepts, an authorized admin must provision
-enough helper collateral for the test order.
+procedure. For an authorized demo, the helper must upload a customer-payment
+QR, submit a collateral deposit and transfer reference, and wait for staff
+review. A direct balance edit does not count as verified collateral.
 
 1. Customer creates an order with ≥1 item.
 2. Helper accepts it; a second helper gets a 409.
 3. Helper proposes actual prices; customer approves every available item.
-4. Customer opens the in-chat UPI payment card and records that payment was
-   sent.
+4. Customer starts the payment record, scans the helper's uploaded QR, sends
+   the direct transfer (₹50 total maximum), and records that it was sent.
 5. Helper confirms receipt; payment becomes `held`.
 6. Helper marks purchased; the OTP is returned only to the customer.
 7. Customer shows the OTP; helper enters it; the order completes and payment
    is released.
 8. Both sides rate the completed order.
+
+An accepted or purchased order with pending/held payment that passes its
+agreed deadline appears in the staff reimbursement queue when staff reads the
+queue. Verify and record a full transfer manually; there is no scheduler or
+automatic refund.
 
 ## Testing on your phone / another laptop (LAN)
 

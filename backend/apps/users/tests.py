@@ -149,22 +149,18 @@ class ProfilePatchTests(APITestCase):
 
 
 class AdminCollateralTests(APITestCase):
-    def test_collateral_notice_does_not_claim_money_is_held(self):
-        from unittest.mock import patch
-
+    def test_manual_collateral_adjustment_is_disabled(self):
         admin = User.objects.create_user("admin@example.com", is_staff=True)
         helper = User.objects.create_user("helper@example.com", role="helper")
         self.client.force_authenticate(user=admin)
-
-        with patch("apps.notifications.services.notify") as notify:
-            response = self.client.post(
-                f"/api/admin/collateral/{helper.pk}/",
-                {"amount": 500},
-                format="json",
-            )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("not money held", notify.call_args.args[3])
+        response = self.client.post(
+            f"/api/admin/collateral/{helper.pk}/",
+            {"amount": 500},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 410)
+        helper.refresh_from_db()
+        self.assertEqual(helper.verified_collateral_balance, 0)
 
     def test_me_patch_cannot_escalate(self):
         user = User.objects.create_user("p3", password="x", role="customer")
@@ -179,7 +175,8 @@ class AdminCollateralTests(APITestCase):
         self.client.force_authenticate(user=user)
         resp = self.client.get("/api/collateral/")
         self.assertEqual(resp.status_code, 200)
-        self.assertEqual(resp.json()["collateralBalance"], 200)
+        self.assertEqual(resp.json()["collateralBalance"], 0)
+        self.assertEqual(resp.json()["verifiedCollateralBalance"], 0)
 
     def test_admin_endpoints_require_staff(self):
         regular_user = User.objects.create_user("reg", password="x")
@@ -192,13 +189,4 @@ class AdminCollateralTests(APITestCase):
         resp = self.client.get("/api/admin/overview/")
         self.assertEqual(resp.status_code, 200)
         self.assertIn("openOrders", resp.json())
-
-    def test_admin_can_set_collateral(self):
-        staff_user = User.objects.create_user("staff2", password="x", is_staff=True)
-        target_helper = User.objects.create_user("h-target", password="x", role="helper", collateral_balance=200)
-        self.client.force_authenticate(user=staff_user)
-        resp = self.client.post(f"/api/admin/collateral/{target_helper.id}/", {"amount": 500}, format="json")
-        self.assertEqual(resp.status_code, 200)
-        target_helper.refresh_from_db()
-        self.assertEqual(target_helper.collateral_balance, 500)
 

@@ -16,7 +16,6 @@ import {
   AlertTriangle,
   QrCode,
   KeyRound,
-  ExternalLink,
   Copy,
   Check,
   Star,
@@ -29,10 +28,10 @@ import {
 } from 'lucide-react';
 import { StatusChip } from '../common/StatusChip';
 import { VerifiedBadge } from '../common/VerifiedBadge';
-import { ClientQrCode } from '../common/ClientQrCode';
 import { useWebApp } from '../../context/WebAppContext';
 import { api } from '../../services/api';
 import { Order, OrderStatus, ChatMessage } from '../../types';
+import { formatCampusDateTime } from '../../utils/campusTime';
 
 interface OrderChatViewProps {
   orderId: string;
@@ -116,7 +115,6 @@ export const OrderChatView: React.FC<OrderChatViewProps> = ({
   const [isSending, setIsSending] = useState(false);
   const [sendError, setSendError] = useState('');
   const [zoomPhotoUrl, setZoomPhotoUrl] = useState<string | null>(null);
-  const [copiedUpi, setCopiedUpi] = useState(false);
   const [showSpecsDrawer, setShowSpecsDrawer] = useState(false);
   const [phoneRevealed, setPhoneRevealed] = useState(false);
 
@@ -136,14 +134,18 @@ export const OrderChatView: React.FC<OrderChatViewProps> = ({
     helper_fee?: number;
     total?: number;
     provider?: string;
-    upi_deep_link?: string;
-    helper_upi_id?: string;
+    can_pay?: boolean;
+    helper_qr_available?: boolean;
+    helper_qr_url?: string;
     customer_confirmed?: boolean;
     helper_confirmed?: boolean;
   }>({ status: 'none', provider: 'manual' });
+  const [paymentQrUrl, setPaymentQrUrl] = useState<string | null>(null);
   const [isPaying, setIsPaying] = useState(false);
   const [isConfirmingPayment, setIsConfirmingPayment] = useState(false);
   const [paymentError, setPaymentError] = useState('');
+  const [deadlineError, setDeadlineError] = useState('');
+  const [isRespondingDeadline, setIsRespondingDeadline] = useState(false);
 
   // Handover state
   const [handoverInputCode, setHandoverInputCode] = useState('');
@@ -206,6 +208,26 @@ export const OrderChatView: React.FC<OrderChatViewProps> = ({
       clearInterval(timer);
     };
   }, [orderId, order?.status]);
+
+  useEffect(() => {
+    let objectUrl: string | null = null;
+    let isMounted = true;
+    if (role === 'customer' && (paymentData.status === 'pending' || paymentData.status === 'held')) {
+      api.getHelperQr(orderId).then((image) => {
+        if (!isMounted) return;
+        objectUrl = URL.createObjectURL(image);
+        setPaymentQrUrl(objectUrl);
+      }).catch(() => {
+        if (isMounted) setPaymentQrUrl(null);
+      });
+    } else {
+      setPaymentQrUrl(null);
+    }
+    return () => {
+      isMounted = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [orderId, paymentData.status, role]);
 
   // Clean up preview object URL
   useEffect(() => {
@@ -344,7 +366,20 @@ export const OrderChatView: React.FC<OrderChatViewProps> = ({
     }
   };
 
-  // Customer pay action: creates payment & marks customer confirmed
+  const handleDeadlineResponse = async (approve: boolean) => {
+    setDeadlineError('');
+    setIsRespondingDeadline(true);
+    try {
+      await api.respondToDeadline(order.id, approve);
+      await refreshOrders();
+    } catch (error: any) {
+      setDeadlineError(error?.message || 'Could not update the deadline proposal.');
+    } finally {
+      setIsRespondingDeadline(false);
+    }
+  };
+
+  // Create the payment record before showing the helper's private QR.
   const handleCustomerPay = async () => {
     setIsPaying(true);
     setPaymentError('');
@@ -355,8 +390,9 @@ export const OrderChatView: React.FC<OrderChatViewProps> = ({
         status: result.status,
         total: result.total,
         provider: result.provider,
-        upi_deep_link: result.upiDeepLink ?? prev.upi_deep_link,
-        helper_upi_id: result.helperUpiId ?? prev.helper_upi_id,
+        can_pay: true,
+        helper_qr_available: true,
+        helper_qr_url: result.helperQrUrl,
         customer_confirmed: result.customer_confirmed,
         helper_confirmed: result.helper_confirmed,
       }));
@@ -449,25 +485,10 @@ export const OrderChatView: React.FC<OrderChatViewProps> = ({
     0
   );
 
-  // UPI data comes ONLY from the payment card chat message (userflow-v2 §4).
-  // No card → no pay UI. Never invent a UPI ID. The client composes the
-  // deep link: amount = item cost + the customer's chosen fee (card bounds
-  // apply; the payment-status response is authoritative once pay happened).
-  const serverUpiId = isManualPayment
-    ? paymentData.helper_upi_id || paymentCard?.upiId || ''
-    : '';
   const payableAmount =
     paymentData.total ??
     ((paymentData.item_cost ?? paymentCard?.itemCost ?? actGoodsTotal) +
       (paymentData.helper_fee ?? paymentCard?.suggestedFee ?? order.helperFee));
-
-  const upiDeepLink = isManualPayment && (paymentData.upi_deep_link || (serverUpiId
-    ? `upi://pay?pa=${encodeURIComponent(serverUpiId)}&pn=${encodeURIComponent(
-        order.helperName || 'NeedIt Helper'
-      )}&am=${payableAmount}&cu=INR&tn=${encodeURIComponent(
-        paymentCard?.note || `Need It order #${order.id}`
-      )}`
-    : ''));
 
   const finalTotal = payableAmount;
 
@@ -685,6 +706,34 @@ export const OrderChatView: React.FC<OrderChatViewProps> = ({
           </div>
         </div>
 
+        {order.status === 'deadline_proposed' && role === 'customer' && (
+          <div className="p-4 rounded-panel bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 space-y-3">
+            <div>
+              <h3 className="font-bold text-sm text-amber-950 dark:text-amber-100">Helper proposed a new deadline</h3>
+              <p className="text-xs text-amber-900 dark:text-amber-200 mt-1">
+                Proposed delivery: {formatCampusDateTime(order.proposedNeededBy)} IST. Your requested time was {order.neededBy}.
+              </p>
+            </div>
+            {deadlineError && <p role="alert" className="text-xs text-semantic-danger">{deadlineError}</p>}
+            <div className="flex flex-col sm:flex-row gap-2">
+              <button
+                onClick={() => handleDeadlineResponse(true)}
+                disabled={isRespondingDeadline}
+                className="flex-1 h-10 rounded-btn bg-brand-indigo text-white text-xs font-semibold disabled:opacity-50"
+              >
+                Approve new deadline
+              </button>
+              <button
+                onClick={() => handleDeadlineResponse(false)}
+                disabled={isRespondingDeadline}
+                className="flex-1 h-10 rounded-btn border border-neutral-border text-xs font-semibold disabled:opacity-50"
+              >
+                Decline and reopen request
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* INLINE CARD 2: HELPER CLAIMED CARD (when accepted) */}
         {order.status !== 'open' && (
           <div className="p-3.5 rounded-panel bg-brand-teal-light/40 dark:bg-brand-teal/10 border border-brand-teal/30 space-y-1.5 animate-fade-in">
@@ -862,7 +911,7 @@ export const OrderChatView: React.FC<OrderChatViewProps> = ({
                     Advance Direct UPI Payment
                   </h3>
                   <span className="text-[10px] text-neutral-secondary">
-                    Paid directly to the helper · Need It does not hold funds or guarantee refunds
+                    Direct to helper · staff manually review missed handovers; no automatic refund
                   </span>
                 </div>
               </div>
@@ -911,55 +960,26 @@ export const OrderChatView: React.FC<OrderChatViewProps> = ({
               </div>
             </div>
 
-            {isManualPayment && (
-              <div className="p-3 rounded-card bg-neutral-surface-alt dark:bg-slate-800 border border-neutral-border dark:border-slate-700 flex items-center justify-between gap-2 text-xs">
-              <div className="min-w-0">
-                <span className="text-[10px] text-neutral-secondary block">Helper UPI Address</span>
-                <span className="font-mono font-bold text-neutral-ink dark:text-neutral-dark-text truncate block">
-                  {serverUpiId || 'Not provided by server endpoint'}
-                </span>
-              </div>
-
-              {serverUpiId && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard.writeText(serverUpiId);
-                    setCopiedUpi(true);
-                    setTimeout(() => setCopiedUpi(false), 2000);
-                  }}
-                  className="px-2.5 py-1.5 rounded-btn bg-white dark:bg-slate-900 border border-neutral-border hover:bg-neutral-surface-alt text-[11px] font-semibold flex items-center gap-1 shrink-0"
-                >
-                  {copiedUpi ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedUpi ? 'Copied' : 'Copy UPI'}</span>
-                </button>
-              )}
+            {(paymentData.status === 'pending' || paymentData.status === 'held') && role === 'customer' && (
+              <div className="flex flex-col items-center gap-3 p-4 rounded-card bg-neutral-surface-alt dark:bg-slate-800 border border-neutral-border dark:border-slate-700">
+                {paymentQrUrl ? (
+                  <img
+                    src={paymentQrUrl}
+                    alt={`Helper's UPI payment QR for ₹${finalTotal}`}
+                    className="w-48 h-48 object-contain rounded-lg bg-white p-2"
+                  />
+                ) : (
+                  <p role="status" className="text-xs text-neutral-secondary">Loading the helper QR…</p>
+                )}
+                <p className="text-[11px] text-center text-neutral-secondary">
+                  Pay the helper directly. Verify the recipient and amount in your UPI app. Need It does not collect or hold this money.
+                </p>
               </div>
             )}
 
-            {/* Helper-directed UPI payment QR */}
-            {upiDeepLink ? (
-              <div className="flex flex-col items-center justify-center space-y-3 pt-1">
-                <div className="p-3 bg-white rounded-2xl shadow-md border border-neutral-border inline-block">
-                  <ClientQrCode value={upiDeepLink} size={170} />
-                </div>
-                <span className="text-[11px] text-neutral-secondary text-center">
-                  Scan to pay the helper directly. Check the recipient and amount in your UPI app before sending.
-                </span>
-
-                <a
-                  href={upiDeepLink}
-                  className="w-full sm:w-auto px-6 h-11 rounded-btn bg-brand-teal hover:bg-brand-teal-dark text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-sm transition-transform active:scale-[0.98]"
-                >
-                  <ExternalLink className="w-4 h-4" />
-                  <span>Open UPI app · ₹{finalTotal}</span>
-                </a>
-              </div>
-            ) : (
-              <div className="p-3 text-center text-xs text-neutral-secondary bg-neutral-surface-alt dark:bg-slate-800 rounded-card">
-                {isManualPayment
-                  ? 'Helper UPI details are missing. Ask the helper to add a UPI ID before paying.'
-                  : 'Only direct helper UPI is enabled for this pilot. Do not send funds through another method.'}
+            {paymentData.status === 'none' && paymentData.can_pay === false && (
+              <div className="p-3 text-center text-xs text-amber-900 bg-amber-50 rounded-card border border-amber-200">
+                Payment is unavailable. The helper must have approved collateral and an uploaded QR, and the total must fit the ₹50 demo limit.
               </div>
             )}
 
@@ -975,7 +995,7 @@ export const OrderChatView: React.FC<OrderChatViewProps> = ({
                   {paymentData.status === 'none' ? (
                     <button
                       onClick={handleCustomerPay}
-                      disabled={isPaying || !isManualPayment}
+                      disabled={isPaying || !isManualPayment || paymentData.can_pay !== true}
                       className="w-full h-11 rounded-btn bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-sm disabled:opacity-50"
                     >
                       {isPaying ? (
@@ -1004,7 +1024,7 @@ export const OrderChatView: React.FC<OrderChatViewProps> = ({
                     ) : (
                       <button
                         onClick={handleCustomerConfirmPayment}
-                        disabled={isConfirmingPayment || !upiDeepLink}
+                        disabled={isConfirmingPayment || !paymentQrUrl}
                         className="w-full h-11 rounded-btn bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-sm disabled:opacity-50"
                       >
                         {isConfirmingPayment ? (

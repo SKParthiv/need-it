@@ -2,10 +2,11 @@
 
 Campus errand app. A student posts what they need from outside campus; a
 verified student helper going out anyway picks it up and hands it over at a
-campus pickup point. In the pilot, the customer pays the helper directly by
-UPI; the app records payment attestations and checks a staff-maintained
-collateral balance, but it does not hold funds or automate reimbursement.
-Live-money testing is blocked until the owner verifies a customer-remedy process.
+campus pickup point. In the capped demo, the customer pays the helper directly using the helper's
+uploaded UPI QR; the app records attestations and staff-reviewed collateral
+deposits and reimbursements, but it does not hold or move funds. Customer
+payments are capped at ₹50. Staff must verify transfers manually; the app's
+records are not proof of payment, collateral, or reimbursement.
 
 **One repo, three surfaces. Read this before you push anything.**
 

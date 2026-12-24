@@ -24,6 +24,24 @@ class ConflictLost(Exception):
     pass
 
 
+def _validate_helper_capacity(request, helper):
+    from apps.users.models import User
+    from django.conf import settings
+
+    if helper.role != User.Role.HELPER or not helper.is_verified_student:
+        raise IllegalTransition("only a verified helper can accept a request")
+    if helper.helper_registration_status != User.HelperRegistrationStatus.APPROVED:
+        raise IllegalTransition("helper collateral registration must be approved before accepting orders")
+    available = helper.verified_collateral_balance
+    required = request.expected_total + settings.HELPER_FEE_MIN
+    if available < 100:
+        raise IllegalTransition("verified collateral is below ₹100; submit a top-up before accepting orders")
+    if required > available:
+        raise IllegalTransition(
+            f"Insufficient verified collateral (₹{available}) for this order (₹{required} minimum coverage)."
+        )
+
+
 def _guarded_move(request_id, expect, to, actor, note=""):
     if to not in ALLOWED_TRANSITIONS.get(expect, set()):
         raise IllegalTransition(f"{expect} -> {to} is not allowed")
@@ -54,31 +72,121 @@ def accept(request_id, helper):
     req = Request.objects.get(pk=request_id)
     if req.status != OrderStatus.OPEN:
         _guarded_move(request_id, OrderStatus.OPEN, OrderStatus.ACCEPTED, helper, "helper accepted")
-    if helper.role != "helper" or not helper.is_verified_student:
-        raise IllegalTransition("only a verified helper can accept a request")
-    # D12: available collateral = deposit minus the expected totals of the
-    # helper's other active orders (None expected_total consumes nothing).
-    committed = sum(
-        other.expected_total or 0
-        for other in Request.objects.filter(
-            helper=helper,
-            status__in=[OrderStatus.ACCEPTED, OrderStatus.PURCHASED,
-                        OrderStatus.HANDED_OVER],
-        ).exclude(pk=request_id)
-    )
-    available = helper.collateral_balance - committed
-    if req.expected_total and available < req.expected_total:
-        raise IllegalTransition(
-            f"Insufficient collateral (₹{available} available) for a ₹{req.expected_total} order. "
-            "Ask a founder to raise your deposit."
+    from django.utils import timezone
+    from apps.users.models import User
+    with transaction.atomic():
+        req = Request.objects.select_for_update().get(pk=request_id)
+        if req.status != OrderStatus.OPEN:
+            _guarded_move(request_id, OrderStatus.OPEN, OrderStatus.ACCEPTED, helper, "helper accepted")
+        locked_helper = User.objects.select_for_update().get(pk=helper.pk)
+        _validate_helper_capacity(req, locked_helper)
+        if req.needed_by <= timezone.now():
+            raise IllegalTransition("this request's delivery deadline has passed")
+        obj = _guarded_move(
+            request_id,
+            OrderStatus.OPEN,
+            OrderStatus.ACCEPTED,
+            locked_helper,
+            "helper accepted",
         )
-    obj = _guarded_move(request_id, OrderStatus.OPEN, OrderStatus.ACCEPTED, helper, "helper accepted")
-    Request.objects.filter(pk=request_id).update(helper=helper)
+        Request.objects.filter(pk=request_id).update(helper=locked_helper)
     from apps.notifications.services import notify
     from apps.notifications.models import Notification
     notify(obj.customer, Notification.Type.ACCEPTED,
            "Request accepted", "A helper accepted your request. Chat is now open.", order=obj)
     return obj
+
+
+def propose_deadline(request_id, helper, proposed_needed_by):
+    from django.utils import timezone
+    from apps.payments.models import Payment
+    from apps.users.models import User
+
+    if proposed_needed_by <= timezone.now():
+        raise IllegalTransition("proposed deadline must be in the future")
+    with transaction.atomic():
+        req = Request.objects.select_for_update().filter(pk=request_id).first()
+        if not req:
+            raise IllegalTransition("request not found")
+        helper = User.objects.select_for_update().get(pk=helper.pk)
+        _validate_helper_capacity(req, helper)
+        if req.status == OrderStatus.OPEN:
+            if req.needed_by <= timezone.now():
+                raise IllegalTransition("this request's delivery deadline has passed")
+            expected_status = OrderStatus.OPEN
+        elif req.status == OrderStatus.ACCEPTED and req.helper_id == helper.id:
+            expected_status = OrderStatus.ACCEPTED
+        else:
+            raise IllegalTransition("request is no longer available for a deadline proposal")
+        if proposed_needed_by == req.needed_by:
+            raise IllegalTransition("choose a deadline different from the customer's requested time")
+        if Payment.objects.filter(request_id=request_id).exists():
+            raise IllegalTransition("the deadline cannot change after payment has started")
+        obj = _guarded_move(
+            request_id,
+            expected_status,
+            OrderStatus.DEADLINE_PROPOSED,
+            helper,
+            "helper proposed a new delivery deadline",
+        )
+        Request.objects.filter(pk=request_id).update(
+            helper=helper,
+            proposed_needed_by=proposed_needed_by,
+        )
+    from apps.notifications.services import notify
+    from apps.notifications.models import Notification
+    notify(
+        obj.customer,
+        Notification.Type.BROADCAST,
+        "Delivery deadline proposed",
+        "Your helper proposed a different delivery time. Review it in your order.",
+        order=obj,
+    )
+    return Request.objects.get(pk=request_id)
+
+
+def respond_to_deadline(request_id, customer, approve):
+    with transaction.atomic():
+        req = Request.objects.select_for_update().filter(pk=request_id).first()
+        if not req or req.customer_id != customer.id:
+            raise IllegalTransition("only the customer can respond to this deadline proposal")
+        if req.status != OrderStatus.DEADLINE_PROPOSED or not req.proposed_needed_by:
+            raise IllegalTransition("there is no pending deadline proposal")
+        if approve:
+            obj = _guarded_move(
+                request_id,
+                OrderStatus.DEADLINE_PROPOSED,
+                OrderStatus.ACCEPTED,
+                customer,
+                "customer approved the proposed delivery deadline",
+            )
+            Request.objects.filter(pk=request_id).update(
+                needed_by=req.proposed_needed_by,
+                proposed_needed_by=None,
+            )
+        else:
+            obj = _guarded_move(
+                request_id,
+                OrderStatus.DEADLINE_PROPOSED,
+                OrderStatus.OPEN,
+                customer,
+                "customer declined the proposed deadline; released to feed",
+            )
+            Request.objects.filter(pk=request_id).update(
+                helper=None,
+                proposed_needed_by=None,
+            )
+    if not approve and req.helper_id:
+        from apps.notifications.services import notify
+        from apps.notifications.models import Notification
+        notify(
+            req.helper,
+            Notification.Type.BROADCAST,
+            "Deadline proposal declined",
+            "The customer declined the proposed time. The request is open again.",
+            order=obj,
+        )
+    return Request.objects.get(pk=request_id)
 
 
 def release(request_id, actor):
@@ -169,7 +277,12 @@ def cancel(request_id, actor, note="", helper_agree=False):
             raise IllegalTransition("post-purchase cancellation requires helper agreement")
         if actor.id not in (req.customer_id, req.helper_id):
             raise IllegalTransition("only the customer or assigned helper can cancel")
-        if req.status not in (OrderStatus.OPEN, OrderStatus.ACCEPTED, OrderStatus.PURCHASED):
+        if req.status not in (
+            OrderStatus.OPEN,
+            OrderStatus.ACCEPTED,
+            OrderStatus.DEADLINE_PROPOSED,
+            OrderStatus.PURCHASED,
+        ):
             raise IllegalTransition(f"cannot cancel from {req.status}")
 
         payment = Payment.objects.select_for_update().filter(request_id=request_id).first()

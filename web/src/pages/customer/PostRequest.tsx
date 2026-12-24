@@ -15,6 +15,12 @@ import {
 } from 'lucide-react';
 import { campusPickupPoints, prohibitedItemsList } from '../../data/mockData';
 import { useWebApp } from '../../context/WebAppContext';
+import {
+  campusDateTimeInputAfter,
+  formatCampusInput,
+  campusInputToIso,
+  formatCampusDateTime,
+} from '../../utils/campusTime';
 
 interface PostRequestProps {
   onNavigate: (path: string) => void;
@@ -35,17 +41,18 @@ export const PostRequest: React.FC<PostRequestProps> = ({
   const [prohibitedError, setProhibitedError] = useState<string | null>(null);
 
   const [category, setCategory] = useState<string>('Stationery');
-  const [neededByTime, setNeededByTime] = useState('Today, 7:30 PM');
+  const [neededByTime, setNeededByTime] = useState(() => campusDateTimeInputAfter(4));
   const [isUrgent, setIsUrgent] = useState(false);
+  const [postError, setPostError] = useState('');
+  const [isPosting, setIsPosting] = useState(false);
 
   const [alternativesAllowed, setAlternativesAllowed] = useState(true);
-  const [budgetLimit, setBudgetLimit] = useState('250');
   const [brandNotes, setBrandNotes] = useState('Any reputable brand is fine if Classmate is out of stock');
 
   const [pickupPoint, setPickupPoint] = useState(campusPickupPoints[2].name);
 
   // Suggested Fee (Pilot range ₹20 - ₹50)
-  const suggestedFee = isUrgent ? 45 : 30;
+  const suggestedFee = 20;
   const sizeTag: 'S' | 'M' | 'L' = items.length > 2 ? 'M' : 'S';
 
   const categories = [
@@ -102,6 +109,20 @@ export const PostRequest: React.FC<PostRequestProps> = ({
   };
 
   const handleSubmitOrder = async () => {
+    let neededByAt: string;
+    try {
+      neededByAt = campusInputToIso(neededByTime);
+    } catch (error: any) {
+      setPostError(error?.message || 'Choose a valid delivery deadline.');
+      return;
+    }
+    if (new Date(neededByAt).getTime() <= Date.now()) {
+      setPostError('Choose a delivery deadline in the future.');
+      return;
+    }
+    setPostError('');
+    setIsPosting(true);
+    try {
     const validItems = items.filter((it) => it.name.trim().length > 0);
     const orderItems = validItems.length > 0 ? validItems : items;
 
@@ -127,7 +148,8 @@ export const PostRequest: React.FC<PostRequestProps> = ({
       })),
       category: category as any,
       sizeTag,
-      neededBy: neededByTime,
+      neededBy: formatCampusDateTime(neededByAt),
+      neededByAt,
       isUrgent,
       isWaitingLong: false,
       helperFee: suggestedFee,
@@ -137,6 +159,11 @@ export const PostRequest: React.FC<PostRequestProps> = ({
     });
 
     onPostSuccess(createdOrder.id);
+    } catch (error: any) {
+      setPostError(error?.message || 'Could not post this request. Try again.');
+    } finally {
+      setIsPosting(false);
+    }
   };
 
   return (
@@ -317,27 +344,25 @@ export const PostRequest: React.FC<PostRequestProps> = ({
           <div className="space-y-5">
             <div>
               <h2 className="font-heading font-bold text-xl text-neutral-ink dark:text-neutral-dark-text">
-                When is this needed by?
+                Set the exact delivery deadline
               </h2>
               <p className="text-xs text-neutral-secondary">
-                Helpers take orders that match their current walking route.
+                All times use Asia/Kolkata (IST). Your helper may propose a different time for your approval.
               </p>
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-neutral-ink dark:text-neutral-dark-text mb-1">
-                Needed-By Time Window *
+                Delivery deadline (IST) *
               </label>
-              <select
+              <input
+                type="datetime-local"
                 value={neededByTime}
                 onChange={(e) => setNeededByTime(e.target.value)}
+                min={campusDateTimeInputAfter(0)}
+                required
                 className="w-full h-11 px-3 rounded-input bg-neutral-surface-alt dark:bg-slate-800 border border-neutral-border dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-indigo"
-              >
-                <option>Within 45 mins (Urgent)</option>
-                <option>Today, 7:00 PM – 8:00 PM</option>
-                <option>Today, 9:00 PM – 10:00 PM (Late night)</option>
-                <option>Tomorrow Morning (Before 10:00 AM)</option>
-              </select>
+              />
             </div>
 
             {/* Urgent Flag Toggle per Section 3.6 & 5.2 */}
@@ -351,7 +376,7 @@ export const PostRequest: React.FC<PostRequestProps> = ({
                     Mark as Urgent Request
                   </span>
                   <span className="text-[11px] text-neutral-secondary">
-                    Flags red on feed. Slightly higher suggested fee (+₹15).
+                    Flags red on feed. No extra fee is added to the ₹50 demo limit.
                   </span>
                 </div>
               </div>
@@ -412,14 +437,8 @@ export const PostRequest: React.FC<PostRequestProps> = ({
               <label className="block text-xs font-semibold text-neutral-ink dark:text-neutral-dark-text mb-1">
                 Maximum Budget Limit (₹)
               </label>
-              <input
-                type="number"
-                value={budgetLimit}
-                onChange={(e) => setBudgetLimit(e.target.value)}
-                className="w-full h-11 px-3 rounded-input bg-neutral-surface-alt dark:bg-slate-800 border border-neutral-border dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-indigo"
-              />
               <span className="text-[11px] text-neutral-secondary mt-1 block">
-                Helper will not proceed if total exceeds this amount without prior approval.
+                Demo payments are capped at ₹50 total, including the helper fee. Need It blocks any higher payment.
               </span>
             </div>
 
@@ -504,19 +523,21 @@ export const PostRequest: React.FC<PostRequestProps> = ({
                 </div>
                 <div className="flex justify-between text-neutral-secondary">
                   <span>Needed By:</span>
-                  <span className="font-semibold text-neutral-ink dark:text-neutral-dark-text">{neededByTime}</span>
+                  <span className="font-semibold text-neutral-ink dark:text-neutral-dark-text">
+                    {formatCampusInput(neededByTime)} (IST)
+                  </span>
                 </div>
               </div>
             </div>
 
-            {/* Suggested Helper Fee Box (Section 6.2 Pilot range ₹20 - ₹50) */}
+            {/* Helper fee minimum leaves room under the ₹50 total demo limit. */}
             <div className="p-4 rounded-card bg-brand-teal-light/40 dark:bg-brand-teal/10 border border-brand-teal/20 flex items-center justify-between">
               <div>
                 <span className="text-xs font-bold text-brand-teal uppercase tracking-wider block">
                   Suggested Helper Fee
                 </span>
                 <span className="text-xs text-neutral-secondary">
-                  Pilot suggested rate (base + distance + size {sizeTag})
+                  Minimum demo fee; total payment is capped at ₹50
                 </span>
               </div>
               <div className="text-right">
@@ -530,13 +551,14 @@ export const PostRequest: React.FC<PostRequestProps> = ({
             <div className="p-3 rounded-input bg-brand-indigo-light/40 dark:bg-brand-indigo/10 border border-brand-indigo/20 text-xs text-brand-indigo flex items-start gap-2">
               <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
               <span>
-                <strong>Direct payment notice:</strong> You pay the helper by UPI in advance. Need It does not hold or automatically refund money; do not transfer real money during the pilot.
+                <strong>Direct payment notice:</strong> You pay the helper by UPI in advance. Need It does not hold the payment; staff manually review missed handovers and any reimbursement.
               </span>
             </div>
           </div>
         )}
 
         {/* Stepper Navigation Buttons */}
+        {postError && <p role="alert" className="text-sm text-semantic-danger">{postError}</p>}
         <div className="pt-4 border-t border-neutral-border dark:border-slate-800 flex justify-between items-center">
           {currentStep > 1 ? (
             <button
@@ -568,9 +590,10 @@ export const PostRequest: React.FC<PostRequestProps> = ({
             <button
               type="button"
               onClick={handleSubmitOrder}
-              className="h-12 px-7 rounded-btn bg-brand-indigo hover:bg-brand-indigo-dark text-white font-bold text-sm shadow-md transition-transform active:scale-95"
+              disabled={isPosting}
+              className="h-12 px-7 rounded-btn bg-brand-indigo hover:bg-brand-indigo-dark text-white font-bold text-sm shadow-md transition-transform active:scale-95 disabled:opacity-50"
             >
-              Post Request to Helpers →
+              {isPosting ? 'Posting…' : 'Post Request to Helpers →'}
             </button>
           )}
         </div>

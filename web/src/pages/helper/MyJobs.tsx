@@ -13,7 +13,7 @@ export const MyJobs: React.FC<MyJobsProps> = ({ onNavigate }) => {
 
   // Filter jobs where helper is assigned
   const activeJobs = orders.filter(
-    (o) => o.status === 'accepted' || o.status === 'purchased' || o.status === 'handed_over'
+    (o) => o.status === 'accepted' || o.status === 'deadline_proposed' || o.status === 'purchased' || o.status === 'handed_over'
   );
   const pastJobs = orders.filter(
     (o) => o.status === 'completed' || o.status === 'cancelled'

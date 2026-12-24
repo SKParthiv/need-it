@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.utils import timezone
 from rest_framework.test import APITestCase
 from .models import OrderStatus, Request
@@ -14,13 +16,14 @@ class LockingApiTests(APITestCase):
         self.helper = User.objects.create_user(
             username="helper", email="helper@campus.edu", password="safe-password",
             is_verified_student=True, role="helper",
+            helper_registration_status="approved", verified_collateral_balance=100,
         )
         self.other = User.objects.create_user(
             username="other", email="other@campus.edu", password="safe-password",
             is_verified_student=True, role="helper",
         )
         self.request = Request.objects.create(
-            customer=self.customer, needed_by=timezone.now(), pickup_point="Gate",
+            customer=self.customer, needed_by=timezone.now() + timedelta(hours=4), pickup_point="Gate",
             expected_total=10,
         )
 

@@ -78,3 +78,108 @@ class Payout(models.Model):
 
     def __str__(self):
         return f"Payout #{self.pk} -> helper {self.helper_id} ({self.status}, ₹{self.amount})"
+
+
+class CollateralDepositStatus(models.TextChoices):
+    PENDING = "pending", "Pending review"
+    APPROVED = "approved", "Approved"
+    DECLINED = "declined", "Declined"
+
+
+class CollateralDepositKind(models.TextChoices):
+    REGISTRATION = "registration", "Registration"
+    TOP_UP = "top_up", "Collateral top-up"
+
+
+class CollateralAccountQr(models.Model):
+    """Single staff-managed QR helpers use to submit collateral deposits."""
+    image = models.BinaryField(null=True, blank=True)
+    content_type = models.CharField(max_length=32, blank=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="updated_collateral_qrs",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class CollateralDeposit(models.Model):
+    helper = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="collateral_deposits",
+    )
+    kind = models.CharField(
+        max_length=16,
+        choices=CollateralDepositKind.choices,
+        default=CollateralDepositKind.REGISTRATION,
+    )
+    amount = models.PositiveIntegerField()
+    transfer_reference = models.CharField(max_length=80, unique=True)
+    status = models.CharField(
+        max_length=16,
+        choices=CollateralDepositStatus.choices,
+        default=CollateralDepositStatus.PENDING,
+        db_index=True,
+    )
+    decision_note = models.CharField(max_length=300, blank=True)
+    submitted_at = models.DateTimeField(auto_now_add=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="decided_collateral_deposits",
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("submitted_at",)
+
+
+class ReimbursementStatus(models.TextChoices):
+    PENDING = "pending", "Pending review"
+    AWAITING_FUNDS = "awaiting_funds", "Awaiting helper funds"
+    REIMBURSED = "reimbursed", "Reimbursed"
+    DISMISSED = "dismissed", "Dismissed"
+
+
+class ReimbursementCase(models.Model):
+    request = models.OneToOneField(
+        "orders.Request",
+        on_delete=models.PROTECT,
+        related_name="reimbursement_case",
+    )
+    payment = models.ForeignKey(
+        Payment,
+        on_delete=models.PROTECT,
+        related_name="reimbursement_cases",
+    )
+    helper = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="reimbursement_cases",
+    )
+    amount = models.PositiveIntegerField()
+    status = models.CharField(
+        max_length=20,
+        choices=ReimbursementStatus.choices,
+        default=ReimbursementStatus.PENDING,
+        db_index=True,
+    )
+    decision_note = models.CharField(max_length=300, blank=True)
+    refund_reference = models.CharField(max_length=80, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="decided_reimbursement_cases",
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("created_at",)

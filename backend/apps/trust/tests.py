@@ -14,14 +14,20 @@ from .services import block_reason, problem_count, record_problem
 
 
 def _user(name, role="customer"):
+    helper_fields = ({
+        "helper_registration_status": "approved",
+        "verified_collateral_balance": 500,
+    } if role == "helper" else {})
     return User.objects.create_user(f"{name}@sastra.ac.in", password="x",
-                                    role=role, is_verified_student=True)
+                                    role=role, is_verified_student=True,
+                                    **helper_fields)
 
 
 def _order(customer, helper=None, status=OrderStatus.ACCEPTED):
     req = Request.objects.create(
         customer=customer, helper=helper, status=status,
-        needed_by=timezone.now(), pickup_point="Gate", expected_total=100)
+        needed_by=timezone.now() + timedelta(hours=4),
+        pickup_point="Gate", expected_total=100)
     RequestItem.objects.create(request=req, name="Bread", expected_price=50,
                                actual_price=50, price_approved=True)
     return req
@@ -75,7 +81,7 @@ class BlockTests(TestCase):
         self.client = APIClient()
 
     def _payload(self):
-        return {"neededBy": timezone.now().isoformat(), "pickupPoint": "Gate",
+        return {"neededBy": (timezone.now() + timedelta(hours=4)).isoformat(), "pickupPoint": "Gate",
                 "expectedTotal": 100,
                 "items": [{"name": "Bread", "quantity": 1, "expectedPrice": 50}]}
 

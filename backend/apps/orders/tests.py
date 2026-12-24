@@ -1,6 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.utils import timezone
+from datetime import timedelta
 from apps.orders.models import OrderStatus, Request, RequestItem
 from apps.orders import services
 from apps.payments.models import Payment, PaymentStatus
@@ -9,7 +10,7 @@ User = get_user_model()
 
 
 def make_req(customer):
-    return Request.objects.create(customer=customer, needed_by=timezone.now(),
+    return Request.objects.create(customer=customer, needed_by=timezone.now() + timedelta(hours=4),
                                   pickup_point="Main Gate", expected_total=100)
 
 
@@ -19,7 +20,12 @@ class StateMachineTests(TestCase):
         self.helper = User.objects.create_user("help", password="x")
         self.helper.role = "helper"
         self.helper.is_verified_student = True
-        self.helper.save(update_fields=("role", "is_verified_student"))
+        self.helper.helper_registration_status = "approved"
+        self.helper.verified_collateral_balance = 500
+        self.helper.save(update_fields=(
+            "role", "is_verified_student", "helper_registration_status",
+            "verified_collateral_balance",
+        ))
         self.req = make_req(self.cust)
 
     def test_two_helpers_cannot_both_accept(self):
@@ -78,12 +84,13 @@ class StateMachineTests(TestCase):
 class TimeoutSweepTests(TestCase):
     def setUp(self):
         self.customer = User.objects.create_user(
-            "sweep-c@sastra.ac.in", password="x", role="customer", is_verified_student=True)
+            "sweep-c@example.com", password="x", role="customer", is_verified_student=True)
         self.helper = User.objects.create_user(
-            "sweep-h@sastra.ac.in", password="x", role="helper", is_verified_student=True)
+            "sweep-h@example.com", password="x", role="helper", is_verified_student=True,
+            helper_registration_status="approved", verified_collateral_balance=500)
         from django.utils import timezone
         self.req = Request.objects.create(
-            customer=self.customer, needed_by=timezone.now(),
+            customer=self.customer, needed_by=timezone.now() + timedelta(hours=4),
             pickup_point="Boys Hostel Area", expected_total=100)
         RequestItem.objects.create(request=self.req, name="Maggi", quantity=2, expected_price=100)
 
@@ -320,22 +327,26 @@ class PhotoEvidenceTests(TestCase):
 
 class PaymentCardTests(TestCase):
     """The payment card chat message: posted when ALL items are approved,
-    carrying the helper's live upi_id + amount components (userflow-v2 §4)."""
+    carrying the helper's private QR route and bounded amount components."""
 
     def setUp(self):
         from rest_framework.test import APIClient
-        self.cust = User.objects.create_user("pc-c@sastra.ac.in", password="x",
+        self.cust = User.objects.create_user("pc-c@example.com", password="x",
                                              is_verified_student=True)
-        self.helper = User.objects.create_user("pc-h@sastra.ac.in", password="x",
+        self.helper = User.objects.create_user("pc-h@example.com", password="x",
                                                role="helper", is_verified_student=True,
+                                               helper_registration_status="approved",
+                                               verified_collateral_balance=200,
+                                               helper_upi_qr_image=b"\x89PNG\r\n\x1a\nfake",
+                                               helper_upi_qr_content_type="image/png",
                                                upi_id="helper@okhdfc")
         self.req = Request.objects.create(
             customer=self.cust, helper=self.helper, status=OrderStatus.ACCEPTED,
-            needed_by=timezone.now(), pickup_point="Gate", expected_total=100)
+            needed_by=timezone.now() + timedelta(hours=4), pickup_point="Gate", expected_total=100)
         self.i1 = RequestItem.objects.create(request=self.req, name="Bread",
-                                             expected_price=40, actual_price=40)
+                                             expected_price=15, actual_price=15)
         self.i2 = RequestItem.objects.create(request=self.req, name="Milk",
-                                             expected_price=60, actual_price=55)
+                                             expected_price=10, actual_price=10)
         self.client = APIClient()
         self.client.force_authenticate(self.cust)
 
@@ -353,10 +364,10 @@ class PaymentCardTests(TestCase):
         self.assertEqual(len(cards), 1)
         card = cards[0].card
         self.assertEqual(card["type"], "payment_card")
-        self.assertEqual(card["upiId"], "helper@okhdfc")
-        self.assertEqual(card["itemCost"], 95)  # 40 + 55, unavailable excluded
+        self.assertEqual(card["itemCost"], 25)
         self.assertEqual(card["currency"], "INR")
-        self.assertIn("feeMin", card)  # client composes the upi:// link
+        self.assertEqual(card["maximumTotal"], 50)
+        self.assertIn("helperQrUrl", card)
 
     def test_subset_approval_posts_no_card(self):
         resp = self._approve(itemIds=[self.i1.id])
@@ -370,20 +381,20 @@ class PaymentCardTests(TestCase):
 
     def test_repriced_reapproval_posts_fresh_card(self):
         self._approve()
-        RequestItem.objects.filter(pk=self.i2.pk).update(actual_price=70,
+        RequestItem.objects.filter(pk=self.i2.pk).update(actual_price=15,
                                                          price_approved=False)
         self._approve()
         cards = self._cards()
         self.assertEqual(len(cards), 2)
-        self.assertEqual(cards[-1].card["itemCost"], 110)  # latest wins
+        self.assertEqual(cards[-1].card["itemCost"], 30)  # latest wins
 
-    def test_helper_without_upi_gets_notice_not_card(self):
-        User.objects.filter(pk=self.helper.pk).update(upi_id="")
+    def test_helper_without_qr_gets_notice_not_card(self):
+        User.objects.filter(pk=self.helper.pk).update(helper_upi_qr_image=None)
         self._approve()
         msgs = list(self.req.messages.filter(is_system_notice=True))
         self.assertEqual(len(msgs), 1)
         self.assertIsNone(msgs[0].card)
-        self.assertIn("UPI ID", msgs[0].text)
+        self.assertIn("payment QR", msgs[0].text)
 
     def test_card_serialized_in_messages(self):
         from rest_framework.test import APIClient
@@ -391,7 +402,7 @@ class PaymentCardTests(TestCase):
         data = self.client.get(f"/api/orders/{self.req.id}/messages/").json()
         cards = [m for m in data if m.get("card")]
         self.assertEqual(len(cards), 1)
-        self.assertEqual(cards[0]["card"]["upiId"], "helper@okhdfc")
+        self.assertEqual(cards[0]["card"]["payMode"], "upi_qr")
 
 
 @override_settings(PAYMENT_PROVIDER="razorpay_base")
@@ -406,14 +417,17 @@ class PaymentCardGatewayModeTests(TestCase):
                                              is_verified_student=True)
         self.helper = User.objects.create_user("gc-h@sastra.ac.in", password="x",
                                                role="helper", is_verified_student=True,
+                                               helper_registration_status="approved",
+                                               verified_collateral_balance=200,
                                                upi_id="helper@okhdfc")
         self.req = Request.objects.create(
             customer=self.cust, helper=self.helper, status=OrderStatus.ACCEPTED,
-            needed_by=timezone.now(), pickup_point="Gate", expected_total=100)
+            needed_by=timezone.now() + timedelta(hours=4),
+            pickup_point="Gate", expected_total=100)
         self.i1 = RequestItem.objects.create(request=self.req, name="Bread",
-                                             expected_price=40, actual_price=40)
+                                             expected_price=15, actual_price=15)
         self.i2 = RequestItem.objects.create(request=self.req, name="Milk",
-                                             expected_price=60, actual_price=55)
+                                             expected_price=10, actual_price=10)
         self.client = APIClient()
         self.client.force_authenticate(self.cust)
 
@@ -430,7 +444,7 @@ class PaymentCardGatewayModeTests(TestCase):
         card = cards[0].card
         self.assertEqual(card["payMode"], "gateway")
         self.assertNotIn("upiId", card)
-        self.assertEqual(card["itemCost"], 95)
+        self.assertEqual(card["itemCost"], 25)
         self.assertIn("feeMin", card)
 
     def test_gateway_card_posted_even_without_helper_upi(self):
@@ -462,7 +476,7 @@ class PaymentCardGatewayModeTests(TestCase):
         self.client.post(f"/api/requests/{self.req.id}/approve-price/",
                          {}, format="json")
         resp = self.client.post(f"/api/orders/{self.req.id}/pay/",
-                                {"helperFee": 30}, format="json")
+                                {"helperFee": 20}, format="json")
         self.assertEqual(resp.status_code, 503)
 
 
@@ -471,7 +485,9 @@ class HelperCollateralTests(TestCase):
         self.cust = User.objects.create_user("c@sastra.ac.in", password="x")
         self.helper = User.objects.create_user("h@sastra.ac.in", password="x",
                                                role="helper", is_verified_student=True,
-                                               collateral_balance=200, upi_id="h@upi")
+                                               helper_registration_status="approved",
+                                               verified_collateral_balance=200,
+                                               upi_id="h@upi")
         self.req = make_req(self.cust)  # expected_total = 100
 
     def test_helper_sufficient_collateral_can_accept(self):
@@ -479,37 +495,126 @@ class HelperCollateralTests(TestCase):
         self.assertEqual(obj.status, OrderStatus.ACCEPTED)
 
     def test_helper_insufficient_collateral_cannot_accept(self):
-        self.helper.collateral_balance = 50
-        self.helper.save(update_fields=["collateral_balance"])
+        self.helper.verified_collateral_balance = 50
+        self.helper.save(update_fields=["verified_collateral_balance"])
         with self.assertRaises(services.IllegalTransition):
             services.accept(self.req.id, self.helper)
 
-    def test_collateral_commits_across_active_orders(self):
-        # D12: the deposit is consumed by active orders — ₹200 collateral,
-        # first ₹150 order accepted leaves ₹50 available.
+    def test_overlapping_orders_use_per_order_collateral_checks(self):
         self.req.expected_total = 150
         self.req.save(update_fields=["expected_total"])
         services.accept(self.req.id, self.helper)
         second = make_req(self.cust)  # expected_total = 100
-        with self.assertRaises(services.IllegalTransition):
-            services.accept(second.id, self.helper)
-        # A ₹50 order still fits in the remaining ₹50.
-        second.expected_total = 50
-        second.save(update_fields=["expected_total"])
         obj = services.accept(second.id, self.helper)
         self.assertEqual(obj.status, OrderStatus.ACCEPTED)
 
-    def test_manual_mode_card_has_upi_deep_link(self):
+    def test_manual_mode_card_uses_uploaded_helper_qr(self):
         from rest_framework.test import APIClient
+        self.helper.helper_upi_qr_image = b"\x89PNG\r\n\x1a\nfake"
+        self.helper.helper_upi_qr_content_type = "image/png"
+        self.helper.save(update_fields=("helper_upi_qr_image", "helper_upi_qr_content_type"))
         services.accept(self.req.id, self.helper)
-        RequestItem.objects.create(request=self.req, name="Item 1", expected_price=50, actual_price=50)
+        RequestItem.objects.create(request=self.req, name="Item 1", expected_price=20, actual_price=20)
         client = APIClient()
         client.force_authenticate(self.cust)
         client.post(f"/api/requests/{self.req.id}/approve-price/", {}, format="json")
         cards = [m.card for m in self.req.messages.filter(is_system_notice=True) if m.card]
         self.assertEqual(len(cards), 1)
-        self.assertIn("upiDeepLink", cards[0])
-        self.assertTrue(cards[0]["upiDeepLink"].startswith("upi://pay?"))
-        self.assertIn("pa=h%40upi", cards[0]["upiDeepLink"])
+        self.assertIn("helperQrUrl", cards[0])
+
+
+class DeadlineProposalTests(TestCase):
+    def setUp(self):
+        from rest_framework.test import APIClient
+
+        self.customer = User.objects.create_user(
+            "deadline-customer", password="x", is_verified_student=True,
+        )
+        self.helper = User.objects.create_user(
+            "deadline-helper", password="x", role="helper",
+            is_verified_student=True, helper_registration_status="approved",
+            verified_collateral_balance=500,
+        )
+        self.request = make_req(self.customer)
+        self.client = APIClient()
+
+    def test_customer_approval_applies_helper_proposed_deadline(self):
+        proposed = timezone.now() + timedelta(hours=6)
+        self.client.force_authenticate(self.helper)
+        response = self.client.post(
+            f"/api/requests/{self.request.id}/propose-deadline/",
+            {"neededBy": proposed.isoformat()},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.request.refresh_from_db()
+        self.assertEqual(self.request.status, OrderStatus.DEADLINE_PROPOSED)
+        self.assertNotEqual(self.request.needed_by, proposed)
+
+        self.client.force_authenticate(self.customer)
+        response = self.client.post(
+            f"/api/requests/{self.request.id}/respond-deadline/",
+            {"approve": True},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.request.refresh_from_db()
+        self.assertEqual(self.request.status, OrderStatus.ACCEPTED)
+        self.assertEqual(self.request.needed_by, proposed)
+        self.assertIsNone(self.request.proposed_needed_by)
+        self.assertEqual(self.request.helper_id, self.helper.id)
+
+    def test_deadline_cannot_change_after_payment_starts(self):
+        self.request.helper = self.helper
+        self.request.status = OrderStatus.ACCEPTED
+        self.request.save(update_fields=("helper", "status"))
+        Payment.objects.create(
+            request=self.request, item_cost=25, helper_fee=20,
+            idempotency_key="deadline-started-payment",
+            status=PaymentStatus.PENDING,
+        )
+        self.client.force_authenticate(self.helper)
+        response = self.client.post(
+            f"/api/requests/{self.request.id}/propose-deadline/",
+            {"neededBy": (timezone.now() + timedelta(hours=6)).isoformat()},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.request.refresh_from_db()
+        self.assertEqual(self.request.status, OrderStatus.ACCEPTED)
+
+    def test_customer_can_cancel_while_deadline_proposal_is_pending(self):
+        self.client.force_authenticate(self.helper)
+        proposed = self.client.post(
+            f"/api/requests/{self.request.id}/propose-deadline/",
+            {"neededBy": (timezone.now() + timedelta(hours=6)).isoformat()},
+            format="json",
+        )
+        self.assertEqual(proposed.status_code, 200)
+        self.client.force_authenticate(self.customer)
+        response = self.client.post(f"/api/requests/{self.request.id}/cancel/")
+        self.assertEqual(response.status_code, 200)
+        self.request.refresh_from_db()
+        self.assertEqual(self.request.status, OrderStatus.CANCELLED)
+
+    def test_customer_declining_proposal_reopens_request_without_helper(self):
+        self.client.force_authenticate(self.helper)
+        proposed = self.client.post(
+            f"/api/requests/{self.request.id}/propose-deadline/",
+            {"neededBy": (timezone.now() + timedelta(hours=6)).isoformat()},
+            format="json",
+        )
+        self.assertEqual(proposed.status_code, 200)
+        self.client.force_authenticate(self.customer)
+        response = self.client.post(
+            f"/api/requests/{self.request.id}/respond-deadline/",
+            {"approve": False},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.request.refresh_from_db()
+        self.assertEqual(self.request.status, OrderStatus.OPEN)
+        self.assertIsNone(self.request.helper_id)
+        self.assertIsNone(self.request.proposed_needed_by)
 
 

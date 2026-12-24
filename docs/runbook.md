@@ -38,7 +38,7 @@ jobs, limits, and incidents. Historical long-forms live in git history.
 | `POSTGRES_HOST/DB/USER/PASSWORD` | from Neon (SSL is automatic) |
 | `GOOGLE_CLIENT_ID` | from step 6 |
 | `CLOUDINARY_CLOUD_NAME/API_KEY/API_SECRET` | photos; without them photo uploads 503, flows still work |
-| `PAYMENT_PROVIDER` | `manual`; customer pays the helper directly by UPI QR and both parties attest. Startup rejects any other provider. Need It does not hold, verify, move, or refund funds |
+| `PAYMENT_PROVIDER` | `manual`; customer pays the helper directly using the helper-uploaded UPI QR and both parties attest. Startup rejects any other provider. Need It does not hold, verify, move, or automatically refund funds |
 | Razorpay keys and webhook secret | Leave unset for the pilot; do not enable the legacy gateway without a separate approved product and operations plan |
 | `ADMIN_EMAIL/ADMIN_PASSWORD` | One-time `ensure_admin` bootstrap for a SASTRA staff account; use a unique temporary password and remove both values after provisioning |
 
@@ -65,6 +65,8 @@ Pages deployment after each release. For settings and rollback, see
 | Logs | Render dashboard → service → Logs (correlate on `X-Request-ID`) |
 | Resolve a report | `/admin/` → Reports → read, set status, blame action feeds trust counts |
 | Stuck order | `/admin/` → Requests → filter by status; StatusChange rows = audit trail |
+| Verify helper collateral | `/app/admin` → configure the deposit QR, review each submitted transfer reference, and approve/decline with an explanation; never edit a balance directly |
+| Review overdue payments | `/app/admin` → reimbursements; queue read lazily creates overdue cases. Verify the direct transfer manually and record a full refund reference plus explanation, or mark awaiting funds/dismiss. Insufficient collateral blocks a full reimbursement |
 | Add an admin | `/admin/` → Users → is_staff |
 | Gateway payouts (legacy only) | `GET /api/admin/payouts/?status=due` → only for gateway-collected funds; manual UPI creates no platform payout |
 | Roll back | Render → Manual Deploy → pick the previous deploy |
@@ -93,11 +95,16 @@ cohort limits only from observed measurements and verified provider quotas.
   redirect URIs (GIS renders the button from the origin).
 - **/admin/ login loops or CSRF errors** → `CSRF_TRUSTED_ORIGINS` must match
   the domain exactly, https included.
-- **Order stuck `accepted`** → auto-releases to the feed after 30 min unpaid
-  (by design). Stuck with payment `held` = real bug; inspect in /admin/.
+- **Order stuck `accepted`** → the helper feed lazily releases orders idle
+  over 30 minutes when no payment is pending/held; there is no scheduler.
+  Stuck with payment `held` = real bug; inspect in /admin/.
 - **Payment `pending` but user says they paid** → manual mode needs BOTH sides
   to attest. The state is not proof of transfer. The app does not reverse or
   refund direct UPI payments.
+- **Helper cannot accept or receive payment** → check helper registration,
+  staff-approved verified collateral (minimum ₹100), customer-payment QR
+  upload, order estimate coverage, payment cap, and active deadline. The old
+  staff balance-adjustment endpoint is retired; use deposit review.
 - **Everything 404s after a web deploy** → Pages needs `web/public/_redirects`
   (already in repo); check it wasn't deleted.
 
@@ -105,6 +112,9 @@ cohort limits only from observed measurements and verified provider quotas.
 
 - [ ] API warmed (health check 60 s before)
 - [ ] Signed in with a real SASTRA Google account on the demo device
-- [ ] One full dry-run order: post → accept → price w/ photo → approve → pay →
-      purchased → OTP handover → completed
+- [ ] Helper uploads a payment QR and submits collateral; staff verifies and
+      approves the deposit before the demo order
+- [ ] One full dry-run order: post → accept/propose IST deadline → price w/
+      photo → approve → pay by QR → both attest → purchased → OTP handover →
+      completed
 - [ ] Phone hotspot ready (campus Wi-Fi client isolation breaks same-network demos)

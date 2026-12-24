@@ -1,6 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.utils import timezone
+from datetime import timedelta
 from unittest.mock import patch
 from apps.orders.models import Request
 from apps.payments.models import Payment, PaymentStatus
@@ -56,13 +57,20 @@ class PaymentHttpFlowTests(TestCase):
         from rest_framework.test import APIClient
         from apps.orders.models import OrderStatus, RequestItem
         self.cust = User.objects.create_user("c1", password="x")
-        self.helper = User.objects.create_user("h1", password="x")
+        self.helper = User.objects.create_user(
+            "h1", password="x", role="helper",
+            helper_registration_status="approved",
+            verified_collateral_balance=200,
+            helper_upi_qr_image=b"test-qr",
+            helper_upi_qr_content_type="image/png",
+        )
         self.outsider = User.objects.create_user("o1", password="x")
         self.order = Request.objects.create(
             customer=self.cust, helper=self.helper, status=OrderStatus.ACCEPTED,
-            needed_by=timezone.now(), pickup_point="Main Gate", expected_total=100)
-        RequestItem.objects.create(request=self.order, name="Bread", expected_price=40,
-                                   actual_price=45, price_approved=True)
+            needed_by=timezone.now() + timedelta(hours=4),
+            pickup_point="Main Gate", expected_total=100)
+        RequestItem.objects.create(request=self.order, name="Bread", expected_price=25,
+                                   actual_price=25, price_approved=True)
         RequestItem.objects.create(request=self.order, name="Milk", expected_price=30,
                                    actual_price=30, price_approved=True,
                                    status=RequestItem.ItemStatus.UNAVAILABLE)
@@ -75,8 +83,8 @@ class PaymentHttpFlowTests(TestCase):
     def test_pay_happy_path_excludes_unavailable_items(self):
         resp = self._pay()
         self.assertEqual(resp.status_code, 201)
-        # Milk is unavailable: only Bread (45) + fee (20) is charged.
-        self.assertEqual(resp.json()["total"], 65)
+        # Milk is unavailable: only Bread (25) + fee (20) is charged.
+        self.assertEqual(resp.json()["total"], 45)
         self.assertEqual(resp.json()["status"], "pending")
         self.assertEqual(resp.json()["provider"], "manual")
         self.assertFalse(resp.json()["customer_confirmed"])
@@ -88,6 +96,28 @@ class PaymentHttpFlowTests(TestCase):
         self.order.save()
         resp = self._pay()
         self.assertEqual(resp.status_code, 400)
+
+    def test_pay_enforces_the_total_cap_and_helper_collateral(self):
+        item = self.order.items.get(name="Bread")
+        item.actual_price = 31
+        item.save(update_fields=("actual_price",))
+        self.assertEqual(self._pay().status_code, 400)
+        item.actual_price = 25
+        item.save(update_fields=("actual_price",))
+
+        self.helper.verified_collateral_balance = 99
+        self.helper.save(update_fields=("verified_collateral_balance",))
+        self.assertEqual(self._pay().status_code, 409)
+
+    def test_payment_qr_is_visible_only_to_order_participants_after_pay(self):
+        self.assertEqual(self._pay().status_code, 201)
+        url = f"/api/orders/{self.order.id}/helper-qr/"
+        self.client.force_authenticate(self.cust)
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content, b"test-qr")
+        self.client.force_authenticate(self.outsider)
+        self.assertEqual(self.client.get(url).status_code, 404)
 
     def test_pay_twice_never_regresses_held(self):
         self._pay()
@@ -304,12 +334,19 @@ class RazorpayBaseTests(TestCase):
         from rest_framework.test import APIClient
         from apps.orders.models import OrderStatus, RequestItem
         self.cust = User.objects.create_user("rc", password="x")
-        self.helper = User.objects.create_user("rh", password="x")
+        self.helper = User.objects.create_user(
+            "rh", password="x", role="helper",
+            helper_registration_status="approved",
+            verified_collateral_balance=200,
+            helper_upi_qr_image=b"test-qr",
+            helper_upi_qr_content_type="image/png",
+        )
         self.order = Request.objects.create(
             customer=self.cust, helper=self.helper, status=OrderStatus.ACCEPTED,
-            needed_by=timezone.now(), pickup_point="Main Gate", expected_total=100)
-        RequestItem.objects.create(request=self.order, name="Bread", expected_price=40,
-                                   actual_price=45, price_approved=True)
+            needed_by=timezone.now() + timedelta(hours=4),
+            pickup_point="Main Gate", expected_total=100)
+        RequestItem.objects.create(request=self.order, name="Bread", expected_price=25,
+                                   actual_price=25, price_approved=True)
         self.client = APIClient()
         self.fake = _FakeRazorpayClient()
         self._patcher = patch.object(
@@ -343,12 +380,13 @@ class RazorpayBaseTests(TestCase):
             resp = self._pay()
         self.assertEqual(resp.status_code, 201)
         self.assertEqual(resp.json()["paymentUrl"], "https://rzp.io/l/test1")
+        self.assertNotIn("helperQrUrl", resp.json())
         p = Payment.objects.get(request=self.order)
         self.assertEqual(p.status, PaymentStatus.PENDING)
         self.assertEqual(p.provider, "razorpay_base")
         self.assertEqual(p.provider_ref, "plink_test1")
-        # (65 total = 45 bread + 20 fee) charged in paise
-        self.assertEqual(self.fake.calls[0][1]["amount"], 65 * 100)
+        # (45 total = 25 bread + 20 fee) charged in paise
+        self.assertEqual(self.fake.calls[0][1]["amount"], 45 * 100)
 
     def test_webhook_paid_marks_held(self):
         from django.test import override_settings
@@ -411,7 +449,7 @@ class RazorpayBaseTests(TestCase):
         # ...and the platform owes the helper a payout (settles_via_platform)
         from apps.payments.models import Payout
         payout = Payout.objects.get(request=self.order)
-        self.assertEqual(payout.amount, 45 + 20 - 2)  # cost + fee - cut
+        self.assertEqual(payout.amount, 25 + 20 - 2)  # cost + fee - cut
 
     def test_refund_held_goes_back_through_gateway(self):
         from django.test import override_settings
@@ -424,7 +462,7 @@ class RazorpayBaseTests(TestCase):
             services.refund(payment)
         payment.refresh_from_db()
         self.assertEqual(payment.status, PaymentStatus.REFUNDED)
-        self.assertIn(("payment.refund", "pay_test1", {"amount": 65 * 100}),
+        self.assertIn(("payment.refund", "pay_test1", {"amount": 45 * 100}),
                       self.fake.calls)
 
     def test_refund_pending_never_touches_gateway(self):
@@ -443,3 +481,133 @@ class RazorpayBaseTests(TestCase):
         self.client.force_authenticate(self.cust)
         resp = self.client.post(f"/api/orders/{self.order.id}/confirm-payment/")
         self.assertEqual(resp.status_code, 400)  # the webhook confirms, not people
+
+
+class DepositAndReimbursementTests(TestCase):
+    def setUp(self):
+        from rest_framework.test import APIClient
+        from apps.payments.models import CollateralAccountQr
+
+        self.helper = User.objects.create_user(
+            "deposit-helper", password="x", role="helper",
+            is_verified_student=True, helper_upi_qr_image=b"customer-qr",
+            helper_upi_qr_content_type="image/png",
+        )
+        self.staff = User.objects.create_user("deposit-staff", password="x", is_staff=True)
+        CollateralAccountQr.objects.create(image=b"deposit-qr", content_type="image/png")
+        self.client = APIClient()
+
+    def test_staff_approval_is_the_only_way_to_credit_a_submitted_deposit(self):
+        from apps.payments.models import CollateralDeposit
+
+        self.client.force_authenticate(self.helper)
+        response = self.client.post(
+            "/api/collateral-deposits/",
+            {"amount": 100, "transferReference": "demo-transfer-1"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201)
+        self.helper.refresh_from_db()
+        self.assertEqual(self.helper.verified_collateral_balance, 0)
+        self.assertEqual(self.helper.helper_registration_status, "pending")
+
+        self.client.force_authenticate(self.staff)
+        queue = self.client.get("/api/admin/collateral-deposits/")
+        self.assertEqual(queue.status_code, 200)
+        deposit_id = queue.json()[0]["id"]
+        decision = self.client.post(
+            f"/api/admin/collateral-deposits/{deposit_id}/decision/",
+            {"decision": "approve", "note": "Transfer verified"},
+            format="json",
+        )
+        self.assertEqual(decision.status_code, 200)
+        self.assertEqual(decision.json()["status"], "approved")
+        deposit = CollateralDeposit.objects.get(pk=deposit_id)
+        self.helper.refresh_from_db()
+        self.assertEqual(self.helper.verified_collateral_balance, 100)
+        self.assertEqual(self.helper.helper_registration_status, "approved")
+        self.assertEqual(deposit.decided_by, self.staff)
+
+    def test_overdue_payment_is_flagged_once_and_full_refund_freezes_helper_below_minimum(self):
+        from rest_framework.test import APIClient
+        from apps.orders.models import OrderStatus
+        from apps.payments.models import ReimbursementCase
+
+        self.helper.verified_collateral_balance = 120
+        self.helper.helper_registration_status = "approved"
+        self.helper.save(update_fields=(
+            "verified_collateral_balance", "helper_registration_status",
+        ))
+        customer = User.objects.create_user("late-customer", password="x")
+        order = Request.objects.create(
+            customer=customer, helper=self.helper, status=OrderStatus.ACCEPTED,
+            needed_by=timezone.now() - timedelta(minutes=1),
+            pickup_point="Main Gate", expected_total=25,
+        )
+        Payment.objects.create(
+            request=order, item_cost=25, helper_fee=20,
+            idempotency_key="late-payment", status=PaymentStatus.PENDING,
+        )
+        self.client.force_authenticate(self.staff)
+        first = self.client.get("/api/admin/reimbursements/")
+        second = self.client.get("/api/admin/reimbursements/")
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(len(first.json()), 1)
+        self.assertEqual(len(second.json()), 1)
+
+        case = ReimbursementCase.objects.get(request=order)
+        decision = self.client.post(
+            f"/api/admin/reimbursements/{case.pk}/decision/",
+            {
+                "decision": "reimburse",
+                "note": "Full customer amount returned",
+                "refundReference": "refund-demo-1",
+            },
+            format="json",
+        )
+        self.assertEqual(decision.status_code, 200)
+        self.assertEqual(decision.json()["status"], "reimbursed")
+        case.refresh_from_db()
+        self.helper.refresh_from_db()
+        self.assertEqual(case.amount, 45)
+        self.assertEqual(case.refund_reference, "refund-demo-1")
+        self.assertEqual(self.helper.verified_collateral_balance, 75)
+        self.assertEqual(self.helper.helper_registration_status, "needs_top_up")
+
+    def test_reimbursement_cannot_exceed_verified_collateral(self):
+        from apps.orders.models import OrderStatus
+        from apps.payments.models import ReimbursementCase
+
+        self.helper.verified_collateral_balance = 44
+        self.helper.helper_registration_status = "approved"
+        self.helper.save(update_fields=(
+            "verified_collateral_balance", "helper_registration_status",
+        ))
+        customer = User.objects.create_user("short-customer", password="x")
+        order = Request.objects.create(
+            customer=customer, helper=self.helper, status=OrderStatus.ACCEPTED,
+            needed_by=timezone.now() - timedelta(minutes=1),
+            pickup_point="Main Gate", expected_total=25,
+        )
+        payment = Payment.objects.create(
+            request=order, item_cost=25, helper_fee=20,
+            idempotency_key="short-payment", status=PaymentStatus.PENDING,
+        )
+        case = ReimbursementCase.objects.create(
+            request=order, payment=payment, helper=self.helper, amount=payment.total,
+        )
+        self.client.force_authenticate(self.staff)
+        response = self.client.post(
+            f"/api/admin/reimbursements/{case.pk}/decision/",
+            {
+                "decision": "reimburse", "note": "Insufficient collateral",
+                "refundReference": "refund-demo-2",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 409)
+        self.helper.refresh_from_db()
+        case.refresh_from_db()
+        self.assertEqual(self.helper.verified_collateral_balance, 44)
+        self.assertEqual(case.status, "pending")

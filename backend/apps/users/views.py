@@ -5,6 +5,7 @@ from rest_framework import status
 from rest_framework.authtoken.models import Token
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated
+from django.http import HttpResponse
 from rest_framework.response import Response
 from .models import User
 from .serializers import UserSerializer
@@ -104,10 +105,90 @@ def logout(request):
 @permission_classes([IsAuthenticated])
 def collateral_status(request):
     return Response({
-        "collateralBalance": getattr(request.user, "collateral_balance", 200),
+        "collateralBalance": request.user.verified_collateral_balance,
+        "verifiedCollateralBalance": request.user.verified_collateral_balance,
+        "registrationStatus": request.user.helper_registration_status,
+        "registrationMessage": request.user.helper_registration_message,
         "role": request.user.role,
         "isVerifiedStudent": request.user.is_verified_student,
     })
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def helper_registration(request):
+    if request.user.role != User.Role.HELPER:
+        return Response({"detail": "Helper accounts only."}, status=status.HTTP_403_FORBIDDEN)
+    from apps.payments.models import CollateralAccountQr, CollateralDeposit
+    latest = CollateralDeposit.objects.filter(helper=request.user).order_by("-submitted_at").first()
+    qr_available = CollateralAccountQr.objects.filter(image__isnull=False).exists()
+    return Response({
+        "status": request.user.helper_registration_status,
+        "message": request.user.helper_registration_message,
+        "verifiedCollateralBalance": request.user.verified_collateral_balance,
+        "minimumDeposit": 100,
+        "hasHelperQr": request.user.helper_upi_qr_image is not None,
+        "depositQrAvailable": qr_available,
+        "latestDeposit": ({
+            "id": latest.id,
+            "amount": latest.amount,
+            "kind": latest.kind,
+            "status": latest.status,
+            "decisionNote": latest.decision_note,
+            "submittedAt": latest.submitted_at.isoformat(),
+        } if latest else None),
+    })
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def upload_helper_qr(request):
+    if request.user.role != User.Role.HELPER:
+        return Response({"detail": "Helper accounts only."}, status=status.HTTP_403_FORBIDDEN)
+    from apps.payments.models import Payment, PaymentStatus
+    if Payment.objects.filter(
+        request__helper=request.user,
+        status__in=(PaymentStatus.PENDING, PaymentStatus.HELD),
+    ).exists():
+        return Response(
+            {"detail": "The QR cannot be changed while an order payment is active."},
+            status=status.HTTP_409_CONFLICT,
+        )
+    from apps.payments.qr import read_qr_image
+    try:
+        image, content_type = read_qr_image(request.FILES.get("image"))
+    except ValueError as error:
+        return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+    request.user.helper_upi_qr_image = image
+    request.user.helper_upi_qr_content_type = content_type
+    request.user.save(update_fields=("helper_upi_qr_image", "helper_upi_qr_content_type"))
+    return Response({"hasHelperQr": True})
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def helper_order_qr(request, order_id):
+    from apps.orders.models import Request
+    from apps.payments.models import Payment, PaymentStatus
+    order = Request.objects.filter(pk=order_id).first()
+    if not order or request.user not in (order.customer, order.helper):
+        return Response({"detail": "Order not found."}, status=status.HTTP_404_NOT_FOUND)
+    helper = order.helper
+    payment = Payment.objects.filter(request=order).first()
+    if (not helper or not helper.helper_upi_qr_image or not payment
+            or payment.provider != "manual"
+            or payment.status not in (PaymentStatus.PENDING, PaymentStatus.HELD)
+            or payment.total > 50
+            or helper.verified_collateral_balance < 100
+            or payment.total > helper.verified_collateral_balance):
+        return Response({"detail": "Helper QR is not available."}, status=status.HTTP_404_NOT_FOUND)
+    response = HttpResponse(
+        bytes(helper.helper_upi_qr_image),
+        content_type=helper.helper_upi_qr_content_type,
+    )
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 @api_view(["GET"])
@@ -128,30 +209,10 @@ def admin_overview(request):
 @api_view(["POST"])
 @permission_classes([IsAdminUser])
 def admin_set_collateral(request, user_id):
-    user = User.objects.filter(pk=user_id).first()
-    if not user:
-        return Response({"detail": "User not found."}, status=status.HTTP_404_NOT_FOUND)
-    try:
-        user.collateral_balance = max(0, int(request.data.get("amount", 200)))
-        user.save(update_fields=["collateral_balance"])
-    except (TypeError, ValueError):
-        return Response({"detail": "Invalid amount."}, status=status.HTTP_400_BAD_REQUEST)
-    # Audit + visibility: the affected user sees the staff-maintained value.
-    import logging
-    logger = logging.getLogger("django.request")
-    logger.info("collateral set user_id=%s amount=%s actor=%s request_id=%s",
-                user.pk, user.collateral_balance, request.user.pk, request.headers.get("X-Request-ID", "-"))
-    from apps.notifications.services import notify
-    from apps.notifications.models import Notification
-    notify(
-        user,
-        Notification.Type.BROADCAST,
-        "Collateral value updated",
-        f"Your displayed collateral value is ₹{user.collateral_balance}. "
-        "This is an application record, not money held or available for refunds.",
-        order=None,
+    return Response(
+        {"detail": "Manual collateral edits are disabled. Review a submitted deposit instead."},
+        status=status.HTTP_410_GONE,
     )
-    return Response({"userId": user.pk, "collateralBalance": user.collateral_balance})
 
 
 @api_view(["GET"])

@@ -7,6 +7,7 @@ class OrderStatus(models.TextChoices):
     # The fixed vocabulary. Matches docs/ and the mobile app exactly.
     OPEN = "open", "Open"
     ACCEPTED = "accepted", "Accepted"
+    DEADLINE_PROPOSED = "deadline_proposed", "Deadline Proposed"
     PURCHASED = "purchased", "Purchased"
     HANDED_OVER = "handed_over", "Handed Over"
     COMPLETED = "completed", "Completed"
@@ -16,8 +17,9 @@ class OrderStatus(models.TextChoices):
 # Allowed transitions: current -> set of legal next states.
 # Anything not listed here is IMPOSSIBLE and rejected before the DB is touched.
 ALLOWED_TRANSITIONS = {
-    OrderStatus.OPEN: {OrderStatus.ACCEPTED, OrderStatus.CANCELLED},
-    OrderStatus.ACCEPTED: {OrderStatus.PURCHASED, OrderStatus.OPEN, OrderStatus.CANCELLED},  # OPEN = release
+    OrderStatus.OPEN: {OrderStatus.ACCEPTED, OrderStatus.DEADLINE_PROPOSED, OrderStatus.CANCELLED},
+    OrderStatus.ACCEPTED: {OrderStatus.DEADLINE_PROPOSED, OrderStatus.PURCHASED, OrderStatus.OPEN, OrderStatus.CANCELLED},
+    OrderStatus.DEADLINE_PROPOSED: {OrderStatus.ACCEPTED, OrderStatus.OPEN, OrderStatus.CANCELLED},
     OrderStatus.PURCHASED: {OrderStatus.HANDED_OVER, OrderStatus.CANCELLED},
     OrderStatus.HANDED_OVER: {OrderStatus.COMPLETED},
     OrderStatus.COMPLETED: set(),
@@ -28,6 +30,7 @@ ALLOWED_TRANSITIONS = {
 class Request(models.Model):
     customer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="requests")
     needed_by = models.DateTimeField()
+    proposed_needed_by = models.DateTimeField(null=True, blank=True)
     is_urgent = models.BooleanField(default=False)
     pickup_point = models.CharField(max_length=120)
     status = models.CharField(max_length=20, choices=OrderStatus.choices, default=OrderStatus.OPEN, db_index=True)

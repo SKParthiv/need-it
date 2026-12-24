@@ -21,12 +21,15 @@ interface WebAppContextType {
     pickupPoint: string;
     isVerified: boolean;
     upiId?: string;
+    helperRegistrationStatus: string;
+    verifiedCollateralBalance: number;
     isStaff: boolean;
   };
   isSuperAdmin: boolean;
   googleLogin: (idToken: string, role: 'customer' | 'helper') => Promise<UserRole>;
   logout: () => Promise<void>;
   updateProfile: (data: { upi_id?: string; hostel_block?: string; pickup_point?: string }) => Promise<void>;
+  refreshCurrentUser: () => Promise<void>;
   orders: Order[];
   refreshOrders: () => Promise<void>;
   addOrder: (order: Omit<Order, 'id' | 'createdAt' | 'handoverCode'>) => Promise<Order>;
@@ -54,6 +57,8 @@ const DEFAULT_USERS = {
     hostel: '',
     pickupPoint: '',
     isVerified: false,
+    helperRegistrationStatus: 'not_submitted',
+    verifiedCollateralBalance: 0,
     isStaff: false,
   },
 };
@@ -89,8 +94,14 @@ function mapBackendRequestToOrder(req: any): Order {
     category: 'Stationery',
     sizeTag: items.length > 2 ? 'M' : 'S',
     neededBy: req.neededBy
-      ? new Date(req.neededBy).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      : 'Today',
+      ? new Intl.DateTimeFormat('en-IN', {
+          timeZone: 'Asia/Kolkata',
+          dateStyle: 'medium',
+          timeStyle: 'short',
+        }).format(new Date(req.neededBy))
+      : 'Not set',
+    neededByAt: req.neededBy || undefined,
+    proposedNeededBy: req.proposedNeededBy || undefined,
     isUrgent: !!req.isUrgent,
     isWaitingLong: false,
     helperFee,
@@ -126,7 +137,8 @@ export const WebAppProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
       let backendReqs: any[] = [];
       if (role === 'helper') {
-        backendReqs = await api.getFeed();
+        const [feed, assigned] = await Promise.all([api.getFeed(), api.getMyRequests()]);
+        backendReqs = [...assigned, ...feed];
       } else {
         backendReqs = await api.getMyRequests();
       }
@@ -223,6 +235,10 @@ export const WebAppProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       pickupPoint: user.pickup_point || 'Boys’ Hostel Area',
       isVerified: !!user.is_verified_student,
       upiId: user.upi_id || '',
+      helperRegistrationStatus:
+        user.helperRegistrationStatus || user.helper_registration_status || 'not_submitted',
+      verifiedCollateralBalance:
+        user.verifiedCollateralBalance ?? user.collateralBalance ?? 0,
       isStaff: !!user.is_staff,
     });
     return user.is_staff ? 'club' : resolved;
@@ -231,6 +247,10 @@ export const WebAppProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const updateProfile = async (data: { upi_id?: string; hostel_block?: string; pickup_point?: string }) => {
     const updated = await api.updateMe(data);
     applyUser(updated);
+  };
+
+  const refreshCurrentUser = async () => {
+    applyUser(await api.getMe());
   };
 
   const googleLogin = async (idToken: string, gRole: 'customer' | 'helper'): Promise<UserRole> => {
@@ -249,8 +269,11 @@ export const WebAppProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const addOrder = async (orderData: Omit<Order, 'id' | 'createdAt' | 'handoverCode'>): Promise<Order> => {
+    if (!orderData.neededByAt) {
+      throw new Error('A specific delivery deadline is required.');
+    }
     const created = await api.createRequest({
-      neededBy: new Date(Date.now() + 4 * 3600 * 1000).toISOString(),
+      neededBy: orderData.neededByAt,
       pickupPoint: orderData.pickupPoint,
       isUrgent: orderData.isUrgent,
       expectedTotal: orderData.itemCost,
@@ -399,6 +422,7 @@ export const WebAppProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         googleLogin,
         logout,
         updateProfile,
+        refreshCurrentUser,
         orders,
         refreshOrders,
         addOrder,

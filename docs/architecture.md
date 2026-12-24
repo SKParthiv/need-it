@@ -48,8 +48,9 @@ has no email-auth path.
 1. **Payment-receipt gate** — an order becomes `purchased` only when its
    payment is `held`. With the pilot's `manual` provider, `held` records
    customer/helper attestations about a direct UPI transfer; Need It does not
-   custody those funds. Runtime settings reject non-`manual` providers; a
-   future gateway needs an approved product and operations release.
+   custody those funds. The demo caps customer totals at ₹50. Runtime settings
+   reject non-`manual` providers; a future gateway needs an approved product
+   and operations release.
 2. **Guarded transitions** — every status move is a guarded UPDATE checking the
    expected current status; zero rows affected = conflict, not silent success.
 3. **One helper** — accept is atomic; a second accept gets a 409.
@@ -69,13 +70,13 @@ The state machine never touches a gateway directly. It calls the `PaymentProvide
 interface (`apps/payments/providers.py`). Runtime configuration currently accepts
 only `PAYMENT_PROVIDER=manual`; other values fail startup.
 
-- **`manual`** (`advance_upi`, documented pilot mode per D12) — Direct Advance
-  UPI. The backend composes a universal `upi://pay` deep link; the customer
-  pays the helper outside the platform, then customer and helper attest in the
-  app. `held`, `released`, and `refunded` are application records, not proof
-  that funds moved. Collateral is an app value (default ₹200,
-  staff-adjustable), not custody or reimbursement. No automatic transfer or
-  refund is implemented.
+- **`manual`** (helper UPI QR, documented demo mode per D15) — The helper
+  uploads a static QR; the customer pays the helper outside the platform, then
+  customer and helper attest in the app. Actual customer totals are capped at
+  ₹50. `held`, `released`, and `refunded` are application records, not proof
+  that funds moved. Helpers submit collateral deposits for staff review;
+  overdue cases require a staff-recorded full reimbursement. The app does not
+  move funds or create a bank-account connection.
 - **`razorpay_base`** (legacy D9 implementation; not the pilot) — Merchant of
   record on a BASE Razorpay account:
   `/pay` creates a Razorpay Payment Link into the platform account; the

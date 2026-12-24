@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.utils import timezone
 from rest_framework import serializers
 from .models import OrderStatus, Request, RequestItem
 
@@ -21,6 +22,7 @@ class RequestItemSerializer(serializers.ModelSerializer):
 class RequestSerializer(serializers.ModelSerializer):
     items = RequestItemSerializer(many=True)
     neededBy = serializers.DateTimeField(source="needed_by")
+    proposedNeededBy = serializers.DateTimeField(source="proposed_needed_by", read_only=True)
     createdAt = serializers.DateTimeField(source="created_at", read_only=True)
     pickupPoint = serializers.CharField(source="pickup_point")
     isUrgent = serializers.BooleanField(source="is_urgent", required=False)
@@ -31,7 +33,7 @@ class RequestSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Request
-        fields = ("id", "customerName", "neededBy", "isUrgent", "pickupPoint",
+        fields = ("id", "customerName", "neededBy", "proposedNeededBy", "isUrgent", "pickupPoint",
                   "expectedTotal", "status", "createdAt", "helperId", "items",
                   "handoverCode")
         read_only_fields = ("id", "customerName", "status", "createdAt", "helperId")
@@ -57,6 +59,11 @@ class RequestSerializer(serializers.ModelSerializer):
         if not items:
             raise serializers.ValidationError("At least one item is required.")
         return items
+
+    def validate_neededBy(self, value):
+        if value <= timezone.now():
+            raise serializers.ValidationError("Choose a delivery deadline in the future.")
+        return value
 
     def create(self, validated_data):
         items = validated_data.pop("items")
