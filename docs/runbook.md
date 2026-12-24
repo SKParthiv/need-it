@@ -17,10 +17,13 @@ jobs, limits, and incidents. Historical long-forms live in git history.
    service → Settings → Deploy Hook. No required reviewer is configured for
    the environment. The manual workflow checks both CI jobs for the exact
    commit before it deploys. See `deployment-lifecycle.md`.
-5. **Cloudflare Pages** → Workers & Pages → Create → Pages → Connect to Git →
-   repo, root `web`, framework Vite, build `npm run build`, output `dist`.
-   Set the two `VITE_*` vars below, then add the Pages URL to
-   `CORS_ALLOWED_ORIGINS` on Render and to Google JS origins.
+5. **Cloudflare Pages** project `need-it` is already connected to
+   `SKParthiv/need-it` with root `web`, build `npm run build`, and output
+   `dist`. Its Pages URL is `https://need-it.pages.dev`. Production deploys
+   and previews are disabled, and no deployment has run yet. After the PR is
+   merged, set the two `VITE_*` variables below, allow this Pages origin in
+   Render `CORS_ALLOWED_ORIGINS` and Google Authorized JavaScript origins,
+   then enable production deployments from `main` in Pages settings.
 6. **Google Cloud** → OAuth consent screen (External, publish it) → Web client
    ID approved for SASTRA Workspace with JavaScript origins: Pages URL and
    `http://localhost:3000`. Use the same client ID in Render
@@ -54,8 +57,10 @@ API deployment is manual: an authorized maintainer runs GitHub Actions →
 **Deploy** on `main`, then verifies the deployed SHA and `/api/health/` in
 Render. The environment secret pins the deploy to the workflow's commit.
 Cloudflare Pages deployment is separate from the GitHub Actions workflow.
-Configure its Git integration to build `web/` from `main`, then verify the
-Pages deployment after each release. For settings and rollback, see
+The `need-it` project is connected to GitHub and configured to build `web/`
+from `main`; production deployments are disabled until its environment
+variables and the release gate are ready. Then enable production deployments
+in Pages and verify each Pages deployment. For settings and rollback, see
 `deployment-lifecycle.md`.
 
 ## Recurring jobs
