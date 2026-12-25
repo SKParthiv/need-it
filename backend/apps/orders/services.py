@@ -153,6 +153,9 @@ def respond_to_deadline(request_id, customer, approve):
         if req.status != OrderStatus.DEADLINE_PROPOSED or not req.proposed_needed_by:
             raise IllegalTransition("there is no pending deadline proposal")
         if approve:
+            from django.utils import timezone
+            if req.proposed_needed_by <= timezone.now():
+                raise IllegalTransition("the proposed delivery deadline has passed")
             obj = _guarded_move(
                 request_id,
                 OrderStatus.DEADLINE_PROPOSED,
