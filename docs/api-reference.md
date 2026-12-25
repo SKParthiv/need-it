@@ -9,29 +9,27 @@ database status, and a timestamp. Every response includes an `X-Request-ID`
 header; include it when reporting a production failure.
 
 Status vocabulary (exact strings, shared with the clients):
-`open → accepted → purchased → handed_over → completed`, plus `cancelled`.
+`open → deadline_proposed → accepted → purchased → handed_over → completed`,
+plus `cancelled`.
 Payment: `none → pending → held → released`, plus `failed`, `refunded`.
 
 ## Auth & profile
 
 | Method | Path | Who | Body → Response |
 | --- | --- | --- | --- |
-| POST | `auth/register/` | anyone | `{email, password, role, policy_accept:true}` → 201 `{user}` + (`verification_token` in pilot mode, or `{email_sent:true}`. If the provider fails: still 201, `{email_sent:false}` — the account exists, never a 500) |
 | POST | `auth/google/` | anyone | **Primary sign-in.** `{id_token, role?}` → `{token, user}`. Verifies the Google token server-side (signature + audience + `email_verified` + Workspace `hd` ∈ `COLLEGE_EMAIL_DOMAINS`); account is born `is_verified_student:true`. `role` required on first sign-in only. 503 when `GOOGLE_CLIENT_ID` unset |
-| POST | `auth/resend-verification/` | anyone | `{email}` → fresh link. Generic 200 for unknown/verified emails (no enumeration); `{verification_token}` in pilot mode; honest 503 if the provider is down |
-| GET | `auth/verify/?token=` | anyone | one-click link from the email → HTML page |
-| POST | `auth/verify-email/` | anyone | `{token}` → `{user}` (is_verified_student=true) |
-| POST | `auth/login/` | anyone | `{email, password}` → `{token, user}` |
+| POST/GET | legacy `auth/register/`, `auth/login/`, `auth/resend-verification/`, `auth/verify-email/`, `auth/verify/` | anyone | **Retired.** Return 410; no email/password or email-link authentication is supported |
 | POST | `auth/logout/` | authed | — → 204, token destroyed |
 | GET | `me/` | authed | — → `{user}` incl. trust summary (`problems`, `blocked`) |
 
-Emails must match `COLLEGE_EMAIL_DOMAINS` (sastra.ac.in in production).
+Google's signed hosted-domain claim must match `COLLEGE_EMAIL_DOMAINS`
+(`sastra.ac.in` in production).
 
 ## Orders
 
 | Method | Path | Who | Effect |
 | --- | --- | --- | --- |
-| GET | `feed/` | helper | open orders; also sweeps stale accepted (>30 min unpaid → back to open) |
+| GET | `feed/` | helper | open orders; also releases accepted orders idle >30 min without pending/held payment |
 | GET | `requests/` | authed | my orders (as customer or helper) |
 | POST | `requests/create/` | customer | `{neededBy, pickupPoint, expectedTotal, isUrgent?, items:[{name, quantity, expectedPrice, notes?, alternativesAllowed?}]}` → `{request}` |
 | GET | `requests/<id>/` | participant | order detail with items + history |
@@ -44,25 +42,53 @@ Emails must match `COLLEGE_EMAIL_DOMAINS` (sastra.ac.in in production).
 | GET | `uploads/signature/` | any verified | one signed direct→Cloudinary upload params (`cloudName`, `apiKey`, `timestamp`, `folder`, `signature`); **503 when unconfigured** |
 | POST | `requests/<id>/mark-purchased/` | helper | **gated: payment must be `held` + all prices approved** |
 | POST | `requests/<id>/confirm-handover/` | helper | `{code}` — the customer's 4-digit OTP; correct → `completed` + payment `released` + payout created. Wrong codes counted, locks after 5 |
-| POST | `requests/<id>/cancel/` | participant | refunds pending/held payment; post-purchase needs helper agreement |
+| POST | `requests/<id>/cancel/` | participant | updates order/payment records; direct UPI transfer is not reversed or refunded automatically; post-purchase needs helper agreement |
 | POST | `requests/<id>/release/` | — | legacy manual release; the handover path releases automatically |
 
-## Payments (D12: Advance Direct UPI)
+## Payments (D15: helper-uploaded UPI QR)
+
+The customer sends the approved item cost plus helper fee directly to the
+helper. Total payment is capped at ₹50. `held`, `released`, and `refunded`
+are application records in manual mode. Need It does not verify, hold,
+transfer, or automatically refund UPI money. Staff manually reviews overdue
+cases and records full reimbursements; the app does not connect to bank
+accounts or initiate transfers. Startup rejects any provider other than
+`manual`; Razorpay credentials do not enable gateway checkout.
 
 | Method | Path | Who | Body → Response |
 | --- | --- | --- | --- |
-| GET | `orders/<id>/payment-status/` | participant | — → `{status, item_cost, helper_fee, total, provider, upi_deep_link?}` |
-| POST | `orders/<id>/pay/` | customer | `{helperFee}` (₹20–50) → `{status:"pending", total, upi_deep_link}`. In D12 mode, generates the universal `upi://pay` intent link (FamPay/GPay/PhonePe/Paytm) and dynamic QR payload. Idempotent |
-| POST | `orders/<id>/confirm-payment/` | both | Customer marks sent; Helper marks confirmed received → `held` (held under collateral guard). Gates `mark-purchased` |
+| GET | `orders/<id>/payment-status/` | participant | — → `{status, item_cost?, helper_fee?, total?, provider, can_pay, helper_qr_available, maximum_total, customer_confirmed, helper_confirmed}`; `helper_qr_url` is returned when an active manual payment exists |
+| POST | `orders/<id>/pay/` | customer | `{helperFee}` (₹20–50) → `{status:"pending", total, provider, paymentUrl?, helperQrUrl?}`. Requires approved helper, verified collateral, approved prices, a future deadline, and total ≤₹50. Creates a record only; it does not transfer money or attest payment. Idempotent |
+| POST | `orders/<id>/confirm-payment/` | customer or assigned helper | Records that caller's attestation. Manual mode becomes `held` only after both customer and helper attest; this does not verify or hold funds |
+| GET | `orders/<id>/helper-qr/` | order participant | Returns the helper's private QR image only while an eligible manual payment is pending/held |
 
-## Helper Collateral & Mobile Admin (D12, D13)
+## Helper Enrollment, Collateral & Mobile Admin (D15, D13)
 
 | Method | Path | Who | Body / Effect |
 | --- | --- | --- | --- |
-| GET | `collateral/` | helper | `{collateral_balance, committed_amount, available_balance}` — guard for accepting open requests |
+| GET | `helper-registration/` | helper | Enrollment state, verified collateral, QR state, and latest deposit |
+| POST | `helper-qr/` | helper | Multipart `image` (PNG/JPEG/WebP, max 2 MiB); uploads or replaces the customer-payment QR |
+| GET | `collateral/` | authenticated | Verified collateral balance and helper enrollment state; legacy application balances do not count |
+| GET | `collateral-deposit-qr/` | helper | Returns the staff-configured collateral deposit QR image |
+| GET/POST | `collateral-deposits/` | verified helper | List own deposits / submit `{amount, transferReference}`; amount must be at least ₹100; submission does not credit collateral |
+| GET/PUT | `admin/collateral-deposit-qr/` | staff | Read configuration / set multipart `image`; changing QR is blocked while deposits are pending |
+| GET | `admin/collateral-deposits/?status=pending` | staff | Deposit review queue (`status=all` includes prior decisions) |
+| POST | `admin/collateral-deposits/<id>/decision/` | staff | `{decision:"approve"|"decline", note}`; explanation required; only approval credits verified collateral |
+| GET | `admin/reimbursements/?status=open` | staff | Lazily creates cases for overdue accepted/purchased orders with pending/held payments; no background scheduler |
+| POST | `admin/reimbursements/<id>/decision/` | staff | `{decision:"reimburse"|"awaiting_funds"|"dismiss", note, refundReference?}`; full amount only; reimbursement requires sufficient collateral and a transfer reference |
+| POST | `admin/collateral/<user_id>/` | staff | Retired; returns 410. Use deposit submission and review instead |
 | GET | `admin/overview/` | staff only | Metrics for `/app/admin` mobile dashboard: live orders, pending reports, active helpers |
-| POST | `admin/collateral/<user_id>/record-deposit/` | staff only | `{amount, notes}` — records helper refundable security deposit |
-| POST | `admin/collateral/<user_id>/refund/` | staff only | `{amount}` — records security deposit return to helper |
+
+Helpers are checked per order; collateral is not reserved or aggregated
+across overlapping orders. If reimbursement reduces verified collateral
+below ₹100, new order acceptance/payment is frozen until an approved top-up.
+
+## Delivery deadlines
+
+| Method | Path | Who | Body / Effect |
+| --- | --- | --- | --- |
+| POST | `requests/<id>/propose-deadline/` | assigned helper | `{neededBy}` — proposes a different future deadline; cannot change after payment starts |
+| POST | `requests/<id>/respond-deadline/` | customer | `{approve:boolean}` — approve activates the proposal; decline clears the helper and returns the request to the feed |
 
 ## Dataset & Analytics (D14)
 

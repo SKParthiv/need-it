@@ -7,7 +7,6 @@ import {
   MapPin,
   Clock,
   ArrowRight,
-  AlertCircle,
   FileText,
   Briefcase,
   ShoppingBag
@@ -26,13 +25,8 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   onNavigate,
   onSetRole
 }) => {
-  // Step 1: Verify state
-  const [email, setEmail] = useState('125004092@sastra.ac.in');
-  const [otp, setOtp] = useState(['4', '8', '2', '1', '9', '0']);
-  const [verifyError, setVerifyError] = useState<string | null>(null);
-
   // Step 2: Profile setup state
-  const [name, setName] = useState('Aarav Sharma');
+  const [name, setName] = useState('');
   const [userType, setUserType] = useState<'hostel' | 'day_scholar'>('hostel');
   const [hostelBlock, setHostelBlock] = useState('Hostel Block A');
   const [pickupPoint, setPickupPoint] = useState('Boys’ Hostel Area');
@@ -71,64 +65,25 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
           </div>
         </div>
 
-        {/* STEP 1: Verify */}
+        {/* STEP 1: Google Workspace sign-in */}
         {step === 'verify' && (
           <div className="space-y-6">
             <div className="text-center space-y-1">
               <h2 className="font-heading font-extrabold text-2xl text-neutral-ink dark:text-neutral-dark-text">
-                Verify Your College Email
+                Verify with Google Workspace
               </h2>
               <p className="text-xs sm:text-sm text-neutral-secondary">
-                We sent a 6-digit verification code to your student inbox.
+                Sign in with your SASTRA Google Workspace account. The account
+                is verified and created through Google sign-in; no email code
+                is sent.
               </p>
             </div>
 
-            <div className="p-3 rounded-input bg-brand-indigo-light/50 dark:bg-brand-indigo/10 border border-brand-indigo/20 flex items-center justify-between text-xs">
-              <span className="text-neutral-secondary font-mono">{email}</span>
-              <button
-                type="button"
-                onClick={() => onNavigate('/register')}
-                className="text-brand-indigo dark:text-brand-indigo-darkmode font-bold hover:underline"
-              >
-                Change
-              </button>
-            </div>
-
-            {/* 6-Digit OTP Box (JetBrains Mono per Section 4.1) */}
-            <div>
-              <label className="block text-xs font-semibold text-neutral-secondary uppercase tracking-wider text-center mb-2">
-                Enter 6-Digit Handover Code
-              </label>
-              <div className="flex justify-center gap-2 sm:gap-3">
-                {otp.map((digit, i) => (
-                  <input
-                    key={i}
-                    type="text"
-                    maxLength={1}
-                    value={digit}
-                    onChange={(e) => {
-                      const newOtp = [...otp];
-                      newOtp[i] = e.target.value;
-                      setOtp(newOtp);
-                    }}
-                    className={`w-11 h-13 sm:w-12 sm:h-14 text-center font-mono font-bold text-xl sm:text-2xl rounded-input border border-neutral-border dark:border-slate-700 bg-neutral-surface-alt dark:bg-slate-800 text-neutral-ink dark:text-neutral-dark-text focus:outline-none focus:ring-2 focus:ring-brand-indigo digit-fade-${i}`}
-                  />
-                ))}
-              </div>
-            </div>
-
-            {verifyError && (
-              <div className="p-3 rounded-input bg-semantic-danger-tint text-semantic-danger text-xs flex items-center gap-2 animate-shake error-msg-enter">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{verifyError}</span>
-              </div>
-            )}
-
             <button
-              onClick={() => onNavigate('/app/profile-setup')}
+              onClick={() => onNavigate('/login')}
               className="w-full h-12 rounded-btn bg-brand-indigo hover:bg-brand-indigo-dark text-white font-medium text-sm transition-colors flex items-center justify-center gap-2"
             >
-              <span>Confirm & Continue</span>
+              <span>Continue to Google sign-in</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
@@ -278,7 +233,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 2. <strong>Public Pickup Points Only:</strong> All deliveries must take place at approved campus common spaces. Entering other students' private hostel dorm rooms is strictly forbidden under student conduct policies.
               </p>
               <p>
-                3. <strong>Direct Shop UPI Payment:</strong> Helpers must never front personal cash. Requesters agree to pay the merchant directly via the QR code provided in chat.
+                3. <strong>Direct Helper UPI Payment:</strong> The requester pays the approved item cost and helper fee to the helper before purchase. Need It does not hold or automatically refund money; do not use real money during the pilot.
               </p>
               <p>
                 4. <strong>Handover Code Verification:</strong> Orders are only complete when both parties verify the random 4-digit code in-person at the drop-off location.

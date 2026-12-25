@@ -36,9 +36,9 @@ export const getStoredUser = () => {
 async function apiFetch<T = any>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const token = getStoredToken();
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
     ...(options.headers as Record<string, string> || {}),
   };
+  if (!(options.body instanceof FormData)) headers['Content-Type'] = 'application/json';
 
   if (token) {
     headers['Authorization'] = `Token ${token}`;
@@ -74,45 +74,27 @@ async function apiFetch<T = any>(endpoint: string, options: RequestInit = {}): P
   return data as T;
 }
 
+async function apiFetchBlob(endpoint: string): Promise<Blob> {
+  const token = getStoredToken();
+  const response = await fetch(`${API_BASE}/api${endpoint}`, {
+    headers: token ? { Authorization: `Token ${token}` } : {},
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    let data: any;
+    try {
+      data = text ? JSON.parse(text) : {};
+    } catch {
+      data = { detail: text };
+    }
+    if (response.status === 401) clearStoredAuth();
+    throw new Error(data.detail || 'Could not load image.');
+  }
+  return response.blob();
+}
+
 export const api = {
   // --- Auth ---
-  // Real auth only: the backend checks the password and issues the token.
-  // No client-side shortcuts, no seeded-password fallbacks.
-  async login(email: string, password: string) {
-    const res = await apiFetch<{ token: string; user: any }>('/auth/login/', {
-      method: 'POST',
-      body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
-    });
-    setStoredAuth(res.token, res.user);
-    return res;
-  },
-
-  async register(data: {
-    email: string;
-    password: string;
-    role: 'customer' | 'helper';
-    first_name?: string;
-    last_name?: string;
-    hostel_block?: string;
-    pickup_point?: string;
-  }) {
-    const res = await apiFetch<{ user: any; verification_token: string }>('/auth/register/', {
-      method: 'POST',
-      body: JSON.stringify({
-        ...data,
-        email: data.email.trim().toLowerCase(),
-        policy_accept: true,
-      }),
-    });
-    // Pilot mode returns the verification token in the response (DEBUG /
-    // no-SMTP); auto-verify so registration completes in one step.
-    if (res.verification_token) {
-      await this.verifyEmail(res.verification_token);
-    }
-    // Then log in with the credentials the user just chose
-    return this.login(data.email, data.password);
-  },
-
   // Google Workspace sign-in: the backend verifies the ID token against
   // GOOGLE_CLIENT_ID, enforces the @sastra.ac.in hosted domain, and
   // auto-verifies the student. `role` is required only on FIRST sign-in.
@@ -123,13 +105,6 @@ export const api = {
     });
     setStoredAuth(res.token, res.user);
     return res;
-  },
-
-  async verifyEmail(token: string) {
-    return apiFetch('/auth/verify-email/', {
-      method: 'POST',
-      body: JSON.stringify({ token }),
-    });
   },
 
   async getMe() {
@@ -179,6 +154,20 @@ export const api = {
     return apiFetch<{ id: number; status: string }>(`/requests/${id}/accept/`, {
       method: 'POST',
     });
+  },
+
+  async proposeDeadline(id: string | number, neededBy: string) {
+    return apiFetch<{ id: number; status: string; proposedNeededBy: string }>(
+      `/requests/${id}/propose-deadline/`,
+      { method: 'POST', body: JSON.stringify({ neededBy }) },
+    );
+  },
+
+  async respondToDeadline(id: string | number, approve: boolean) {
+    return apiFetch<{ id: number; status: string; neededBy: string }>(
+      `/requests/${id}/respond-deadline/`,
+      { method: 'POST', body: JSON.stringify({ approve }) },
+    );
   },
 
   async markPurchased(id: string | number) {
@@ -290,8 +279,13 @@ export const api = {
       helper_fee?: number;
       total?: number;
       provider?: string;
-      upi_deep_link?: string;
-      helper_upi_id?: string;
+      payment_url?: string | null;
+      can_pay?: boolean;
+      helper_qr_available?: boolean;
+      helper_qr_url?: string;
+      maximum_total?: number;
+      customer_confirmed?: boolean;
+      helper_confirmed?: boolean;
     }>(`/orders/${orderId}/payment-status/`);
   },
 
@@ -299,8 +293,11 @@ export const api = {
     return apiFetch<{
       status: string;
       total: number;
-      upiDeepLink?: string;
-      helperUpiId?: string;
+      provider: string;
+      paymentUrl?: string | null;
+      helperQrUrl?: string;
+      customer_confirmed: boolean;
+      helper_confirmed: boolean;
     }>(`/orders/${orderId}/pay/`, {
       method: 'POST',
       body: JSON.stringify({ helperFee }),
@@ -308,7 +305,11 @@ export const api = {
   },
 
   async confirmPayment(orderId: string | number) {
-    return apiFetch<{ status: string }>(`/orders/${orderId}/confirm-payment/`, {
+    return apiFetch<{
+      status: string;
+      customer_confirmed: boolean;
+      helper_confirmed: boolean;
+    }>(`/orders/${orderId}/confirm-payment/`, {
       method: 'POST',
     });
   },
@@ -369,7 +370,80 @@ export const api = {
 
   // --- Collateral (D12) ---
   async getCollateralStatus() {
-    return apiFetch<{ collateralBalance: number; role: string; isVerifiedStudent: boolean }>('/collateral/');
+    return apiFetch<{
+      collateralBalance: number;
+      verifiedCollateralBalance: number;
+      registrationStatus: string;
+      registrationMessage: string;
+      role: string;
+      isVerifiedStudent: boolean;
+    }>('/collateral/');
+  },
+
+  async getHelperRegistration() {
+    return apiFetch<any>('/helper-registration/');
+  },
+
+  async getHelperDeposits() {
+    return apiFetch<any[]>('/collateral-deposits/');
+  },
+
+  async submitCollateralDeposit(amount: number, transferReference: string) {
+    return apiFetch<any>('/collateral-deposits/', {
+      method: 'POST',
+      body: JSON.stringify({ amount, transferReference }),
+    });
+  },
+
+  async uploadHelperQr(file: File) {
+    const form = new FormData();
+    form.append('image', file);
+    return apiFetch<any>('/helper-qr/', { method: 'POST', body: form });
+  },
+
+  async getHelperQr(orderId: string | number) {
+    return apiFetchBlob(`/orders/${orderId}/helper-qr/`);
+  },
+
+  async getCollateralDepositQr() {
+    return apiFetchBlob('/collateral-deposit-qr/');
+  },
+
+  async getAdminCollateralQrStatus() {
+    return apiFetch<{ configured: boolean }>('/admin/collateral-deposit-qr/');
+  },
+
+  async uploadAdminCollateralQr(file: File) {
+    const form = new FormData();
+    form.append('image', file);
+    return apiFetch<any>('/admin/collateral-deposit-qr/', { method: 'PUT', body: form });
+  },
+
+  async getAdminCollateralDeposits(status = 'pending') {
+    return apiFetch<any[]>(`/admin/collateral-deposits/?status=${status}`);
+  },
+
+  async decideAdminCollateralDeposit(id: number, decision: 'approve' | 'decline', note: string) {
+    return apiFetch<any>(`/admin/collateral-deposits/${id}/decision/`, {
+      method: 'POST',
+      body: JSON.stringify({ decision, note }),
+    });
+  },
+
+  async getAdminReimbursements(status = 'open') {
+    return apiFetch<any[]>(`/admin/reimbursements/?status=${status}`);
+  },
+
+  async decideAdminReimbursement(
+    id: number,
+    decision: 'reimburse' | 'awaiting_funds' | 'dismiss',
+    note: string,
+    refundReference = '',
+  ) {
+    return apiFetch<any>(`/admin/reimbursements/${id}/decision/`, {
+      method: 'POST',
+      body: JSON.stringify({ decision, note, refundReference }),
+    });
   },
 
   // --- Mobile Staff Admin (D13) ---

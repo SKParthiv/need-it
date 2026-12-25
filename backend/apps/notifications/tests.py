@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.test import TestCase
 from rest_framework.test import APIClient
 
@@ -9,16 +11,22 @@ from .models import Notification
 
 
 def make_user(email, role, verified=True):
+    defaults = {}
+    if role == "helper":
+        defaults = {
+            "helper_registration_status": "approved",
+            "verified_collateral_balance": 500,
+        }
     return User.objects.create_user(
         username=email, email=email, password="pw",
-        role=role, is_verified_student=verified,
+        role=role, is_verified_student=verified, **defaults,
     )
 
 
 def make_request(customer):
     from django.utils import timezone
     req = Request.objects.create(
-        customer=customer, needed_by=timezone.now(),
+        customer=customer, needed_by=timezone.now() + timedelta(hours=4),
         pickup_point="Boys Hostel Area", expected_total=100,
     )
     RequestItem.objects.create(request=req, name="Maggi", quantity=2, expected_price=100)

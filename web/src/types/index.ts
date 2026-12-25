@@ -3,6 +3,7 @@ export type UserRole = 'customer' | 'helper' | 'club';
 export type OrderStatus =
   | 'open'
   | 'accepted'
+  | 'deadline_proposed'
   | 'purchased'
   | 'handed_over'
   | 'completed'
@@ -38,6 +39,8 @@ export interface Order {
   category: 'Food' | 'Snacks' | 'Personal care' | 'Stationery' | 'Academic supplies';
   sizeTag: 'S' | 'M' | 'L';
   neededBy: string; // e.g. "Today, 6:30 PM"
+  neededByAt?: string;
+  proposedNeededBy?: string;
   isUrgent: boolean;
   isWaitingLong: boolean;
   suggestedStore?: string;
@@ -54,19 +57,19 @@ export interface Order {
   ratingFeedback?: string;
 }
 
-  // Server-posted payment card (docs/userflow-v2 §4). Arrives attached to a
-  // system chat message when all item prices are approved; the client
-  // composes the upi:// deep link from it. Latest card wins.
+  // Server-posted payment card arrives after all item prices are approved.
   export interface PaymentCard {
     type: 'payment_card';
     orderId: number;
-    upiId: string;
+    payMode: 'upi_qr';
+    helperQrUrl: string;
     itemCost: number;
     feeMin: number;
     feeMax: number;
     suggestedFee: number;
     currency: string; // "INR"
-    note: string; // e.g. "Need It order #14" — becomes the upi:// tn param
+    maximumTotal: number;
+    note: string;
   }
 
   export interface ChatMessage {

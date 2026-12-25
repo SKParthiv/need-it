@@ -58,7 +58,7 @@ export const Home: React.FC<HomeProps> = ({ onNavigate }) => {
     },
     {
       q: 'How does the helper get paid?',
-      a: 'Payment is cleanly split: You pay the shop directly via UPI QR code for the items bought. After handover is verified with your one-time code, you pay the separate ₹20–₹50 helper fee via UPI.'
+      a: 'After you approve actual prices, you pay the item cost and helper fee together to the helper through UPI. The helper confirms receipt before buying. Need It does not hold money or issue refunds.'
     },
     {
       q: 'Where do student handovers take place?',
@@ -66,7 +66,7 @@ export const Home: React.FC<HomeProps> = ({ onNavigate }) => {
     },
     {
       q: 'What if an item is out of stock?',
-      a: 'Your helper takes a quick photo of available alternatives. You receive equal "Approve" or "Decline" buttons in chat. If you decline, you pay ₹0 for unbought items—guaranteed.'
+      a: 'Your helper can propose an alternative for approval. Unavailable items are excluded from the amount due before you pay. Need It does not automatically refund money already sent.'
     }
   ];
 
@@ -504,10 +504,10 @@ export const Home: React.FC<HomeProps> = ({ onNavigate }) => {
                   <div className="p-4 rounded-card bg-neutral-surface-alt dark:bg-slate-800/50 space-y-1">
                     <h4 className="text-sm font-semibold text-neutral-ink dark:text-neutral-dark-text flex items-center gap-2">
                       <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                      Direct Shop QR Payment
+                      Direct Helper UPI
                     </h4>
                     <p className="text-xs text-neutral-secondary">
-                      Pay the exact retail price shown on the shop's cashier QR code. No markup or hidden cuts.
+                      Pay the approved item cost and helper fee directly to the helper. Need It does not hold funds.
                     </p>
                   </div>
 
@@ -524,10 +524,10 @@ export const Home: React.FC<HomeProps> = ({ onNavigate }) => {
                   <div className="p-4 rounded-card bg-neutral-surface-alt dark:bg-slate-800/50 space-y-1">
                     <h4 className="text-sm font-semibold text-neutral-ink dark:text-neutral-dark-text flex items-center gap-2">
                       <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                      ₹0 if Not Purchased
+                      Review Before Payment
                     </h4>
                     <p className="text-xs text-neutral-secondary">
-                      If the item is unavailable or you decline proposed substitutes, you pay absolutely nothing.
+                      Review actual prices and available items before sending a direct UPI payment.
                     </p>
                   </div>
                 </div>
@@ -569,10 +569,10 @@ export const Home: React.FC<HomeProps> = ({ onNavigate }) => {
                   <div className="p-4 rounded-card bg-neutral-surface-alt dark:bg-slate-800/50 space-y-1">
                     <h4 className="text-sm font-semibold text-neutral-ink dark:text-neutral-dark-text flex items-center gap-2">
                       <CheckCircle2 className="w-4 h-4 text-brand-teal" />
-                      Never Front Your Own Cash
+                      Customer Pays Before Purchase
                     </h4>
                     <p className="text-xs text-neutral-secondary">
-                      Send the store's UPI QR in chat. The customer pays the shop directly before you leave the counter.
+                      The customer sends the approved total to your UPI account. Confirm receipt in your bank app before buying.
                     </p>
                   </div>
 
@@ -688,7 +688,7 @@ export const Home: React.FC<HomeProps> = ({ onNavigate }) => {
                     <CheckCircle2 className="w-3.5 h-3.5" />
                   </div>
                   <p className="text-xs sm:text-sm text-neutral-body dark:text-neutral-dark-text">
-                    <strong>Shop QR directly to cashier:</strong> Pay the actual printed receipt total directly through UPI.
+                    <strong>Helper-directed UPI:</strong> The customer pays the approved item total and helper fee to the helper before purchase.
                   </p>
                 </div>
 
@@ -706,7 +706,7 @@ export const Home: React.FC<HomeProps> = ({ onNavigate }) => {
                     <CheckCircle2 className="w-3.5 h-3.5" />
                   </div>
                   <p className="text-xs sm:text-sm text-neutral-body dark:text-neutral-dark-text">
-                    <strong>Price protection guarantee:</strong> If the shop price is higher than expected, purchase is halted until you tap "Approve".
+                    <strong>Price approval required:</strong> The helper cannot mark items purchased until you approve the actual prices and payment is reported received.
                   </p>
                 </div>
               </div>
@@ -790,7 +790,7 @@ export const Home: React.FC<HomeProps> = ({ onNavigate }) => {
                 One-Time Handover Code
               </h3>
               <p className="text-xs text-neutral-secondary dark:text-neutral-dark-secondary leading-relaxed">
-                A 4-digit code generated for each order guarantees items are handed to the correct requester.
+                A 4-digit code is shown to the customer and checked by the helper at handover.
               </p>
             </div>
           </div>

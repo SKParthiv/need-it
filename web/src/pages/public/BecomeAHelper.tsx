@@ -32,8 +32,8 @@ export const BecomeAHelper: React.FC<BecomeAHelperProps> = ({ onNavigate }) => {
     },
     {
       step: 3,
-      title: 'Buy items & send shop QR',
-      desc: 'Pay zero personal money. The requester scans the shop’s cashier QR code in chat and approves any price differences.'
+      title: 'Confirm advance & buy items',
+      desc: 'The requester pays the approved item cost and helper fee directly to your UPI account. Check receipt before buying.'
     },
     {
       step: 4,
@@ -53,7 +53,7 @@ export const BecomeAHelper: React.FC<BecomeAHelperProps> = ({ onNavigate }) => {
     },
     {
       q: 'Do I ever need to pay for items with my own money?',
-      a: 'Never. You never front personal cash. You send the store cashier\'s payment QR in the private chat, and the customer pays the merchant directly.'
+      a: 'The customer should send the approved total to your UPI account first. Check your account and confirm receipt before you buy. Need It does not guarantee or reverse transfers.'
     },
     {
       q: 'Can day scholars be helpers?',
@@ -101,10 +101,10 @@ export const BecomeAHelper: React.FC<BecomeAHelperProps> = ({ onNavigate }) => {
 
           <div className="p-5 rounded-card bg-white dark:bg-neutral-dark-card border border-neutral-border dark:border-slate-800 space-y-2 shadow-e1">
             <h3 className="font-heading font-semibold text-base text-neutral-ink dark:text-neutral-dark-text">
-              Never Front Cash
+              Confirm Payment First
             </h3>
             <p className="text-xs text-neutral-secondary leading-relaxed">
-              You do not need savings or spare cash. The customer pays the store cashier directly via in-chat UPI QR before purchase.
+              The customer sends the approved total to your UPI account. Verify receipt before buying; Need It does not hold the transfer.
             </p>
           </div>
 

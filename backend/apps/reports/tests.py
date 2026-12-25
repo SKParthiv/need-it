@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.test import TestCase
 from rest_framework.test import APIClient
 
@@ -9,9 +11,13 @@ from .models import Report
 
 
 def make_user(email, role):
+    helper_fields = ({
+        "helper_registration_status": "approved",
+        "verified_collateral_balance": 500,
+    } if role == "helper" else {})
     return User.objects.create_user(
         username=email, email=email, password="pw",
-        role=role, is_verified_student=True,
+        role=role, is_verified_student=True, **helper_fields,
     )
 
 
@@ -23,7 +29,7 @@ class ReportTests(TestCase):
         self.outsider = make_user("x@sastra.ac.in", "customer")
         from django.utils import timezone
         self.req = Request.objects.create(
-            customer=self.customer, needed_by=timezone.now(),
+            customer=self.customer, needed_by=timezone.now() + timedelta(hours=4),
             pickup_point="Boys Hostel Area", expected_total=100,
         )
         RequestItem.objects.create(request=self.req, name="Maggi", quantity=2, expected_price=100)

@@ -130,11 +130,11 @@ export const SplitPricingCalculator: React.FC<SplitPricingCalculatorProps> = ({
       {/* Itemised Breakdown Grid */}
       <div className="grid grid-cols-2 gap-3 text-xs">
         <div className="p-3 rounded-card bg-neutral-surface-alt/70 dark:bg-slate-800/60 border border-neutral-border/60 dark:border-slate-700/60 space-y-1">
-          <span className="text-neutral-secondary block font-medium">1. Store Cashier Receipt</span>
+          <span className="text-neutral-secondary block font-medium">1. Approved Item Cost</span>
           <span className="font-heading font-extrabold text-lg text-neutral-ink dark:text-neutral-dark-text font-mono block">
             ₹{itemCost}
           </span>
-          <p className="text-[10px] text-neutral-placeholder">Paid direct to store via cashier UPI QR</p>
+          <p className="text-[10px] text-neutral-placeholder">Paid to helper by UPI before purchase</p>
         </div>
 
         <div className="p-3 rounded-card bg-brand-teal-light/40 dark:bg-brand-teal/15 border border-brand-teal/20 space-y-1">
@@ -142,7 +142,7 @@ export const SplitPricingCalculator: React.FC<SplitPricingCalculatorProps> = ({
           <span className="font-heading font-extrabold text-lg text-brand-teal dark:text-emerald-400 font-mono block">
             ₹{helperFee}
           </span>
-          <p className="text-[10px] text-neutral-placeholder">Paid direct to student after 4-digit code</p>
+          <p className="text-[10px] text-neutral-placeholder">Included in the same advance UPI payment</p>
         </div>
       </div>
 

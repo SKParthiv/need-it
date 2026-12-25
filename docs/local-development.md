@@ -20,7 +20,7 @@ python manage.py runserver        # http://127.0.0.1:8000
 # web client (second terminal)
 cd web
 npm ci
-Copy-Item .env.example .env       # optionally set VITE_GOOGLE_CLIENT_ID
+Copy-Item .env.example .env
 npm run dev                       # http://localhost:3000
 ```
 
@@ -28,10 +28,22 @@ SQLite is the local default (no Postgres install needed). To test against
 real Postgres: `docker compose -f backend/docker-compose.local.yml up postgres`
 and set the `POSTGRES_*` vars in `backend/.env`.
 
-Accounts: use real SASTRA Google sign-in for manual flows. There are no seeded
-or shared demo accounts. For local sign-in, add `http://localhost:3000` to the
-OAuth client's JavaScript origins in Google Cloud Console. Backend tests
-create their own throwaway users in the test database.
+### Local SASTRA Google sign-in
+
+1. Create or use a Google OAuth **Web application** client approved for the
+   SASTRA Workspace.
+2. Add `http://localhost:3000` to its **Authorized JavaScript origins**.
+3. Set the same client ID in `backend/.env` as `GOOGLE_CLIENT_ID` and in
+   `web/.env` as `VITE_GOOGLE_CLIENT_ID`.
+4. Keep `COLLEGE_EMAIL_DOMAINS=sastra.ac.in` in `backend/.env`. The API
+   verifies Google's signed `hd` hosted-domain claim; a matching email address
+   alone does not grant access.
+5. Restart Django and Vite after changing either `.env` file.
+
+The sign-in button reports missing frontend configuration. The API rejects
+Google sign-in if its client ID or college-domain allowlist is missing.
+There are no seeded or shared demo accounts. Backend tests create their own
+throwaway users in the test database.
 
 ## Verify before you push
 
@@ -53,11 +65,11 @@ ephemeral PostgreSQL 16 service. Local tests still use SQLite unless
 
 Both workflows run on every pull request and every push to `main`, without
 path filters. This keeps their check results available for branch protection
-on unrelated file changes. The `main` branch is still unprotected until the
-repository owner configures the approved checks; a green run alone is not
-merge approval. The manual Render deploy workflow cannot deploy until the
-owner creates the `production` GitHub environment and configures its secret.
-After setup, it checks both workflows for the exact commit. See
+on unrelated file changes. The protected `main` branch requires `test` and
+`web`, one CODEOWNER approval, and resolved conversations; a green run alone
+is not merge approval. The manual Render deploy workflow requires the
+`production` GitHub environment and its deploy-hook secret. After setup, it
+checks both workflows for the exact commit. See
 [`deployment-lifecycle.md`](deployment-lifecycle.md) for branch protection,
 environment setup, dispatch, and rollback steps. Cloudflare Pages remains a
 separate deployment until web/API co-hosting is completed.
@@ -96,19 +108,25 @@ checks, and close the old PR only after the replacement is ready for review.
 
 Use two authorized SASTRA test accounts. Do not send real money during a
 local or staging smoke test unless the owner has approved a controlled
-procedure. Before the helper accepts, an authorized admin must provision
-enough helper collateral for the test order.
+procedure. For an authorized demo, the helper must upload a customer-payment
+QR, submit a collateral deposit and transfer reference, and wait for staff
+review. A direct balance edit does not count as verified collateral.
 
 1. Customer creates an order with ≥1 item.
 2. Helper accepts it; a second helper gets a 409.
 3. Helper proposes actual prices; customer approves every available item.
-4. Customer opens the in-chat UPI payment card and records that payment was
-   sent.
+4. Customer starts the payment record, scans the helper's uploaded QR, sends
+   the direct transfer (₹50 total maximum), and records that it was sent.
 5. Helper confirms receipt; payment becomes `held`.
 6. Helper marks purchased; the OTP is returned only to the customer.
 7. Customer shows the OTP; helper enters it; the order completes and payment
    is released.
 8. Both sides rate the completed order.
+
+An accepted or purchased order with pending/held payment that passes its
+agreed deadline appears in the staff reimbursement queue when staff reads the
+queue. Verify and record a full transfer manually; there is no scheduler or
+automatic refund.
 
 ## Testing on your phone / another laptop (LAN)
 

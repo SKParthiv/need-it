@@ -33,6 +33,11 @@ export const StatusChip: React.FC<StatusChipProps> = ({
       icon: Handshake,
       bg: 'bg-brand-teal-light text-brand-teal dark:bg-brand-teal/20 dark:text-emerald-400 border-brand-teal/20'
     },
+    deadline_proposed: {
+      label: 'Deadline proposed',
+      icon: Clock,
+      bg: 'bg-semantic-warning-tint text-semantic-warning dark:bg-semantic-warning/20 dark:text-semantic-warning-dark border-semantic-warning/20'
+    },
     purchased: {
       label: 'Purchased',
       icon: ShoppingBag,

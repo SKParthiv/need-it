@@ -17,8 +17,7 @@ logger = logging.getLogger(__name__)
 
 
 def _handle_payment_link_paid(data, event_row):
-    """The ONLY path that marks a gateway payment HELD — the customer's money
-    is now in the platform account, which unlocks purchase (the escrow gate)."""
+    """Mark a legacy gateway payment held after its signed paid event."""
     entity = (data.get("payload", {}).get("payment_link", {}) or {}).get("entity", {})
     link_id = entity.get("id", "")
     if not link_id:

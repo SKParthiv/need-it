@@ -36,6 +36,7 @@ import { RequestFeed } from './pages/helper/RequestFeed';
 import { RequestDetail } from './pages/helper/RequestDetail';
 import { MyJobs } from './pages/helper/MyJobs';
 import { JobDetail } from './pages/helper/JobDetail';
+import { HelperRegistration } from './pages/helper/HelperRegistration';
 import { Availability } from './pages/helper/Availability';
 
 // Shared App Pages
@@ -184,6 +185,7 @@ const AppContent: React.FC = () => {
     if (currentPath === '/app/history') return <OrderHistory onNavigate={navigate} />;
 
     // 4. Helper Pages
+    if (currentPath === '/app/helper/registration') return <HelperRegistration onNavigate={navigate} />;
     if (currentPath === '/app/helper/feed') return <RequestFeed onNavigate={navigate} />;
     if (currentPath.startsWith('/app/helper/feed/')) {
       const id = currentPath.split('/')[4] || 'ORD-1094';

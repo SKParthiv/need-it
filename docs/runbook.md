@@ -12,18 +12,24 @@ jobs, limits, and incidents. Historical long-forms live in git history.
    `{"status":"ok"}`.
 3. **Remove `ADMIN_EMAIL` / `ADMIN_PASSWORD`** from Render after the superuser
    is confirmed at `/admin/`.
-4. **When production is approved**, create the GitHub `production` environment,
-   add a trusted required reviewer, then store `RENDER_DEPLOY_HOOK_URL` there
-   from Render service → Settings → Deploy Hook. The manual workflow checks
-   Backend CI and Web CI for the exact commit before it deploys. See
-   `deployment-lifecycle.md` for owner setup.
-5. **Cloudflare Pages** → Workers & Pages → Create → Pages → Connect to Git →
-   repo, root `web`, framework Vite, build `npm run build`, output `dist`.
-   Set the two `VITE_*` vars below, then add the Pages URL to
-   `CORS_ALLOWED_ORIGINS` on Render and to Google JS origins.
+4. The GitHub `production` environment already exists and only accepts
+   protected branches. Store `RENDER_DEPLOY_HOOK_URL` there from Render
+   service → Settings → Deploy Hook. No required reviewer is configured for
+   the environment. The manual workflow checks both CI jobs for the exact
+   commit before it deploys. See `deployment-lifecycle.md`.
+5. **Cloudflare Pages** project `need-it` is already connected to
+   `SKParthiv/need-it` with root `web`, build `npm run build`, and output
+   `dist`. Its Pages URL is `https://need-it.pages.dev`. Production deploys
+   and previews are disabled, and no deployment has run yet. After the PR is
+   merged, set the two `VITE_*` variables below, allow this Pages origin in
+   Render `CORS_ALLOWED_ORIGINS` and Google Authorized JavaScript origins,
+   then enable production deployments from `main` in Pages settings.
 6. **Google Cloud** → OAuth consent screen (External, publish it) → Web client
-   ID with JS origins: Pages URL, `http://localhost:3000`. Client ID goes to
-   Render (`GOOGLE_CLIENT_ID`) and Pages (`VITE_GOOGLE_CLIENT_ID`).
+   ID approved for SASTRA Workspace with JavaScript origins: Pages URL and
+   `http://localhost:3000`. Use the same client ID in Render
+   (`GOOGLE_CLIENT_ID`) and Pages (`VITE_GOOGLE_CLIENT_ID`). Keep
+   `COLLEGE_EMAIL_DOMAINS=sastra.ac.in`; the API rejects missing or mismatched
+   hosted-domain claims.
 7. Warm `https://<api>/api/health/` 60 s before any demo.
 
 | Render env var | Value |
@@ -32,28 +38,29 @@ jobs, limits, and incidents. Historical long-forms live in git history.
 | `DJANGO_ALLOWED_HOSTS` | the real Render domain (check the service page for suffixes) |
 | `CSRF_TRUSTED_ORIGINS` | `https://<same domain>` — /admin/ 403s without it |
 | `CORS_ALLOWED_ORIGINS` | Pages URL (+ `http://localhost:3000` for dev) |
-| `PUBLIC_API_BASE_URL` | `https://<same domain>` |
 | `POSTGRES_HOST/DB/USER/PASSWORD` | from Neon (SSL is automatic) |
 | `GOOGLE_CLIENT_ID` | from step 6 |
 | `CLOUDINARY_CLOUD_NAME/API_KEY/API_SECRET` | photos; without them photo uploads 503, flows still work |
-| `PAYMENT_PROVIDER` | `manual` for the documented pilot; it records direct-UPI attestations and does not hold or move funds |
-| Razorpay keys and webhook secret | Not required for the pilot; do not enable `razorpay_base` without a separate approval and operational plan |
-| `ADMIN_EMAIL/ADMIN_PASSWORD` | first build only, then delete |
-| `SENDGRID_API_KEY/DEFAULT_FROM_EMAIL` | optional (password-register emails only) |
+| `PAYMENT_PROVIDER` | `manual`; customer pays the helper directly using the helper-uploaded UPI QR and both parties attest. Startup rejects any other provider. Need It does not hold, verify, move, or automatically refund funds |
+| Razorpay keys and webhook secret | Leave unset for the pilot; do not enable the legacy gateway without a separate approved product and operations plan |
+| `ADMIN_EMAIL/ADMIN_PASSWORD` | One-time `ensure_admin` bootstrap for a SASTRA staff account; use a unique temporary password and remove both values after provisioning |
 
 | Pages env var | Value |
 | --- | --- |
-| `VITE_API_URL` | `https://<render-domain>` (API origin; client appends `/api`) |
+| `VITE_API_URL` | `https://<actual-render-domain>` (API origin; client appends `/api`; confirm the exact hostname in Render) |
 | `VITE_GOOGLE_CLIENT_ID` | same client ID |
 
 ## Every deploy after that
 
 Both CI workflows must pass before a PR can merge to protected `main`. Render
-API deployment is manual: use GitHub Actions → **Deploy** on `main`, approve
-the `production` environment, then verify the deployed SHA and
-`/api/health/` in Render. The hook pins the deploy to the workflow's commit.
-Cloudflare Pages remains separate and may deploy from `main` automatically
-through its Git integration. For settings and rollback, see
+API deployment is manual: an authorized maintainer runs GitHub Actions →
+**Deploy** on `main`, then verifies the deployed SHA and `/api/health/` in
+Render. The environment secret pins the deploy to the workflow's commit.
+Cloudflare Pages deployment is separate from the GitHub Actions workflow.
+The `need-it` project is connected to GitHub and configured to build `web/`
+from `main`; production deployments are disabled until its environment
+variables and the release gate are ready. Then enable production deployments
+in Pages and verify each Pages deployment. For settings and rollback, see
 `deployment-lifecycle.md`.
 
 ## Recurring jobs
@@ -63,8 +70,10 @@ through its Git integration. For settings and rollback, see
 | Logs | Render dashboard → service → Logs (correlate on `X-Request-ID`) |
 | Resolve a report | `/admin/` → Reports → read, set status, blame action feeds trust counts |
 | Stuck order | `/admin/` → Requests → filter by status; StatusChange rows = audit trail |
+| Verify helper collateral | `/app/admin` → configure the deposit QR, review each submitted transfer reference, and approve/decline with an explanation; never edit a balance directly |
+| Review overdue payments | `/app/admin` → reimbursements; queue read lazily creates overdue cases. Verify the direct transfer manually and record a full refund reference plus explanation, or mark awaiting funds/dismiss. Insufficient collateral blocks a full reimbursement |
 | Add an admin | `/admin/` → Users → is_staff |
-| Payouts (MoR mode) | `GET /api/admin/payouts/?status=due` → pay helper UPI → mark-paid with UTR |
+| Gateway payouts (legacy only) | `GET /api/admin/payouts/?status=due` → only for gateway-collected funds; manual UPI creates no platform payout |
 | Roll back | Render → Manual Deploy → pick the previous deploy |
 
 ## Free-tier limits and what breaks first
@@ -91,11 +100,16 @@ cohort limits only from observed measurements and verified provider quotas.
   redirect URIs (GIS renders the button from the origin).
 - **/admin/ login loops or CSRF errors** → `CSRF_TRUSTED_ORIGINS` must match
   the domain exactly, https included.
-- **Order stuck `accepted`** → auto-releases to the feed after 30 min unpaid
-  (by design). Stuck with payment `held` = real bug; inspect in /admin/.
+- **Order stuck `accepted`** → the helper feed lazily releases orders idle
+  over 30 minutes when no payment is pending/held; there is no scheduler.
+  Stuck with payment `held` = real bug; inspect in /admin/.
 - **Payment `pending` but user says they paid** → manual mode needs BOTH sides
-  to confirm; gateway mode means the webhook didn't arrive — check
-  `RAZORPAY_WEBHOOK_SECRET` and Razorpay's webhook delivery log.
+  to attest. The state is not proof of transfer. The app does not reverse or
+  refund direct UPI payments.
+- **Helper cannot accept or receive payment** → check helper registration,
+  staff-approved verified collateral (minimum ₹100), customer-payment QR
+  upload, order estimate coverage, payment cap, and active deadline. The old
+  staff balance-adjustment endpoint is retired; use deposit review.
 - **Everything 404s after a web deploy** → Pages needs `web/public/_redirects`
   (already in repo); check it wasn't deleted.
 
@@ -103,6 +117,9 @@ cohort limits only from observed measurements and verified provider quotas.
 
 - [ ] API warmed (health check 60 s before)
 - [ ] Signed in with a real SASTRA Google account on the demo device
-- [ ] One full dry-run order: post → accept → price w/ photo → approve → pay →
-      purchased → OTP handover → completed
+- [ ] Helper uploads a payment QR and submits collateral; staff verifies and
+      approves the deposit before the demo order
+- [ ] One full dry-run order: post → accept/propose IST deadline → price w/
+      photo → approve → pay by QR → both attest → purchased → OTP handover →
+      completed
 - [ ] Phone hotspot ready (campus Wi-Fi client isolation breaks same-network demos)

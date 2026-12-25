@@ -215,11 +215,11 @@ export const ChatPages: React.FC<ChatPagesProps> = ({ chatId, onNavigate }) => {
                   <div className="mt-2 p-2 bg-white rounded-lg shadow-sm">
                     <img
                       src={m.qrCodeUrl}
-                      alt="Shop payment QR"
+                      alt="Payment QR"
                       className="w-36 h-36 object-cover rounded mx-auto thumbnail-blur-up"
                     />
                     <span className="text-[10px] text-neutral-secondary text-center block mt-1">
-                      Shop Cashier UPI Standee
+                      Payment QR provided in the order
                     </span>
                   </div>
                 )}

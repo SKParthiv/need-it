@@ -21,20 +21,15 @@ interface WebAppContextType {
     pickupPoint: string;
     isVerified: boolean;
     upiId?: string;
+    helperRegistrationStatus: string;
+    verifiedCollateralBalance: number;
     isStaff: boolean;
   };
   isSuperAdmin: boolean;
-  login: (email: string, password: string) => Promise<UserRole>;
   googleLogin: (idToken: string, role: 'customer' | 'helper') => Promise<UserRole>;
-  register: (data: {
-    email: string;
-    password: string;
-    role: 'customer' | 'helper';
-    first_name?: string;
-    last_name?: string;
-  }) => Promise<UserRole>;
   logout: () => Promise<void>;
   updateProfile: (data: { upi_id?: string; hostel_block?: string; pickup_point?: string }) => Promise<void>;
+  refreshCurrentUser: () => Promise<void>;
   orders: Order[];
   refreshOrders: () => Promise<void>;
   addOrder: (order: Omit<Order, 'id' | 'createdAt' | 'handoverCode'>) => Promise<Order>;
@@ -47,8 +42,8 @@ interface WebAppContextType {
   markNotificationRead: (id: string) => void;
   proposePrice: (orderId: string, itemId: string, price: number, evidencePhotoUrl?: string) => Promise<void>;
   approvePrices: (orderId: string) => Promise<void>;
-  payOrder: (orderId: string, fee?: number) => Promise<void>;
-  confirmPayment: (orderId: string) => Promise<void>;
+  payOrder: (orderId: string, fee?: number) => Promise<Awaited<ReturnType<typeof api.pay>>>;
+  confirmPayment: (orderId: string) => Promise<Awaited<ReturnType<typeof api.confirmPayment>>>;
   confirmHandover: (orderId: string, code: string) => Promise<void>;
 }
 
@@ -62,6 +57,8 @@ const DEFAULT_USERS = {
     hostel: '',
     pickupPoint: '',
     isVerified: false,
+    helperRegistrationStatus: 'not_submitted',
+    verifiedCollateralBalance: 0,
     isStaff: false,
   },
 };
@@ -97,8 +94,14 @@ function mapBackendRequestToOrder(req: any): Order {
     category: 'Stationery',
     sizeTag: items.length > 2 ? 'M' : 'S',
     neededBy: req.neededBy
-      ? new Date(req.neededBy).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      : 'Today',
+      ? new Intl.DateTimeFormat('en-IN', {
+          timeZone: 'Asia/Kolkata',
+          dateStyle: 'medium',
+          timeStyle: 'short',
+        }).format(new Date(req.neededBy))
+      : 'Not set',
+    neededByAt: req.neededBy || undefined,
+    proposedNeededBy: req.proposedNeededBy || undefined,
     isUrgent: !!req.isUrgent,
     isWaitingLong: false,
     helperFee,
@@ -134,7 +137,8 @@ export const WebAppProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
       let backendReqs: any[] = [];
       if (role === 'helper') {
-        backendReqs = await api.getFeed();
+        const [feed, assigned] = await Promise.all([api.getFeed(), api.getMyRequests()]);
+        backendReqs = [...assigned, ...feed];
       } else {
         backendReqs = await api.getMyRequests();
       }
@@ -217,10 +221,8 @@ export const WebAppProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   }, [refreshNotifications]);
 
-  // The backend owns identity: password check, token issue, role assignment.
-  // The UI only resolves which portal to show from the user the API returns.
+  // The backend owns identity and role assignment; the UI only selects a portal.
   const applyUser = (user: any): UserRole => {
-    const email = (user.email || '').toLowerCase();
     const resolved: UserRole = user.role === 'helper'
       ? 'helper'
       : 'customer';
@@ -233,9 +235,13 @@ export const WebAppProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       pickupPoint: user.pickup_point || 'Boys’ Hostel Area',
       isVerified: !!user.is_verified_student,
       upiId: user.upi_id || '',
+      helperRegistrationStatus:
+        user.helperRegistrationStatus || user.helper_registration_status || 'not_submitted',
+      verifiedCollateralBalance:
+        user.verifiedCollateralBalance ?? user.collateralBalance ?? 0,
       isStaff: !!user.is_staff,
     });
-    return resolved;
+    return user.is_staff ? 'club' : resolved;
   };
 
   const updateProfile = async (data: { upi_id?: string; hostel_block?: string; pickup_point?: string }) => {
@@ -243,22 +249,12 @@ export const WebAppProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     applyUser(updated);
   };
 
-  const login = async (email: string, password: string): Promise<UserRole> => {
-    const res = await api.login(email, password);
-    const resolved = applyUser(res.user);
-    setTimeout(refreshOrders, 300);
-    return resolved;
+  const refreshCurrentUser = async () => {
+    applyUser(await api.getMe());
   };
 
   const googleLogin = async (idToken: string, gRole: 'customer' | 'helper'): Promise<UserRole> => {
     const res = await api.googleLogin(idToken, gRole);
-    const resolved = applyUser(res.user);
-    setTimeout(refreshOrders, 300);
-    return resolved;
-  };
-
-  const register: WebAppContextType['register'] = async (data) => {
-    const res = await api.register(data);
     const resolved = applyUser(res.user);
     setTimeout(refreshOrders, 300);
     return resolved;
@@ -273,8 +269,11 @@ export const WebAppProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const addOrder = async (orderData: Omit<Order, 'id' | 'createdAt' | 'handoverCode'>): Promise<Order> => {
+    if (!orderData.neededByAt) {
+      throw new Error('A specific delivery deadline is required.');
+    }
     const created = await api.createRequest({
-      neededBy: new Date(Date.now() + 4 * 3600 * 1000).toISOString(),
+      neededBy: orderData.neededByAt,
       pickupPoint: orderData.pickupPoint,
       isUrgent: orderData.isUrgent,
       expectedTotal: orderData.itemCost,
@@ -336,13 +335,10 @@ export const WebAppProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const payOrder = async (orderId: string, fee = 30) => {
     const numOrderId = parseInt(orderId, 10);
-    if (!isNaN(numOrderId)) {
-      const resp = await api.pay(numOrderId, fee);
-      if (resp.upiDeepLink) {
-        window.open(resp.upiDeepLink, '_blank', 'noopener,noreferrer');
-      }
-      await refreshOrders();
-    }
+    if (isNaN(numOrderId)) throw new Error('Invalid order ID.');
+    const response = await api.pay(numOrderId, fee);
+    await refreshOrders();
+    return response;
   };
 
   const confirmPayment = async (orderId: string) => {
@@ -350,10 +346,10 @@ export const WebAppProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     // "I've paid", helper: "received"). The payment turns held once BOTH
     // have confirmed — the backend owns that rule.
     const numOrderId = parseInt(orderId, 10);
-    if (!isNaN(numOrderId)) {
-      await api.confirmPayment(numOrderId);
-      refreshOrders();
-    }
+    if (isNaN(numOrderId)) throw new Error('Invalid order ID.');
+    const response = await api.confirmPayment(numOrderId);
+    await refreshOrders();
+    return response;
   };
 
   const confirmHandover = async (orderId: string, code: string) => {
@@ -423,11 +419,10 @@ export const WebAppProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setRole,
         currentUser,
         isSuperAdmin,
-        login,
         googleLogin,
-        register,
         logout,
         updateProfile,
+        refreshCurrentUser,
         orders,
         refreshOrders,
         addOrder,

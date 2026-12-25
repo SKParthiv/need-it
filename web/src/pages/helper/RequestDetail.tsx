@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Store,
@@ -13,6 +13,12 @@ import {
 } from 'lucide-react';
 import { StatusChip } from '../../components/common/StatusChip';
 import { useWebApp } from '../../context/WebAppContext';
+import { api } from '../../services/api';
+import {
+  campusDateTimeInputAfter,
+  campusInputToIso,
+  isoToCampusInput,
+} from '../../utils/campusTime';
 
 interface RequestDetailProps {
   orderId: string;
@@ -25,9 +31,16 @@ export const RequestDetail: React.FC<RequestDetailProps> = ({
   onNavigate,
   onAcceptOrder
 }) => {
-  const { getOrderById, updateOrderStatus, currentUser } = useWebApp();
+  const { getOrderById, updateOrderStatus, refreshOrders, currentUser } = useWebApp();
   const order = getOrderById(orderId);
-  const [alreadyAcceptedByOther, setAlreadyAcceptedByOther] = useState(false);
+  const [isLocking, setIsLocking] = useState(false);
+  const [proposedDeadline, setProposedDeadline] = useState('');
+  const [isProposing, setIsProposing] = useState(false);
+  const [actionError, setActionError] = useState('');
+
+  useEffect(() => {
+    if (order?.neededByAt) setProposedDeadline(isoToCampusInput(order.neededByAt));
+  }, [order?.neededByAt]);
 
   if (!order) {
     return (
@@ -52,19 +65,35 @@ export const RequestDetail: React.FC<RequestDetailProps> = ({
     );
   }
 
-  const [isLocking, setIsLocking] = useState(false);
-
-  const handleAccept = () => {
-    // Section 10.4: Accept request (lock): card gets teal border, lock icon morphs in, confirms exclusivity
+  const handleAccept = async () => {
     setIsLocking(true);
-    setTimeout(() => {
-      updateOrderStatus(order.id, 'accepted', {
+    setActionError('');
+    try {
+      await updateOrderStatus(order.id, 'accepted', {
         helperName: currentUser.name,
         helperId: currentUser.email,
       });
       onAcceptOrder(order.id);
       onNavigate(`/app/helper/jobs/${order.id}`);
-    }, 350);
+    } catch (error: any) {
+      setActionError(error?.message || 'Could not accept this request.');
+    } finally {
+      setIsLocking(false);
+    }
+  };
+
+  const handleProposeDeadline = async () => {
+    setActionError('');
+    setIsProposing(true);
+    try {
+      await api.proposeDeadline(order.id, campusInputToIso(proposedDeadline));
+      await refreshOrders();
+      onNavigate(`/app/helper/jobs/${order.id}`);
+    } catch (error: any) {
+      setActionError(error?.message || 'Could not propose this deadline.');
+    } finally {
+      setIsProposing(false);
+    }
   };
 
   return (
@@ -78,24 +107,7 @@ export const RequestDetail: React.FC<RequestDetailProps> = ({
         <span>Back to Request Feed</span>
       </button>
 
-      {/* "No Longer Available" Notice if someone accepted first (Section 7.2) */}
-      {alreadyAcceptedByOther && (
-        <div className="p-4 rounded-card bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2.5">
-          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
-          <div className="space-y-1">
-            <span className="font-bold block">No longer available</span>
-            <p>
-              Another verified student helper accepted this request a moment ago.
-            </p>
-            <button
-              onClick={() => onNavigate('/app/helper/feed')}
-              className="text-brand-indigo font-bold underline mt-1 block"
-            >
-              Return to request feed →
-            </button>
-          </div>
-        </div>
-      )}
+      {actionError && <p role="alert" className="text-sm text-semantic-danger">{actionError}</p>}
 
       {/* Main Request Card (Section 10.4: Card gets teal border on lock) */}
       <div className={`bg-white dark:bg-neutral-dark-card rounded-panel border p-6 sm:p-8 shadow-e2 space-y-6 transition-all duration-300 ${
@@ -198,10 +210,10 @@ export const RequestDetail: React.FC<RequestDetailProps> = ({
         <div className="p-3 rounded-card bg-brand-teal-light/40 dark:bg-brand-teal/10 border border-brand-teal/20 text-xs text-brand-teal space-y-1">
           <div className="flex items-center gap-1.5 font-bold">
             <ShieldCheck className="w-4 h-4" />
-            <span>Zero Cash Fronting Guarantee</span>
+            <span>Confirm Advance Before Purchase</span>
           </div>
           <p className="text-neutral-secondary">
-            You will send the store’s QR code in chat; the requester pays the cashier directly before you leave the shop.
+          The customer pays you directly by your uploaded QR, after prices are approved. Need It does not collect or hold the payment.
           </p>
         </div>
       </div>
@@ -216,18 +228,40 @@ export const RequestDetail: React.FC<RequestDetailProps> = ({
             </span>
           </div>
 
-          <button
-            onClick={handleAccept}
-            disabled={isLocking}
-            className={`flex-1 sm:flex-initial sm:min-w-[280px] h-12 px-6 rounded-btn text-white font-heading font-bold text-sm shadow-md transition-all active:scale-95 flex items-center justify-center gap-2 ${
-              isLocking
-                ? 'bg-brand-teal-dark scale-[0.98]'
-                : 'bg-brand-teal hover:bg-brand-teal-dark'
-            }`}
-          >
-            <Lock className={`w-4 h-4 ${isLocking ? 'animate-lock-morph text-emerald-300' : ''}`} />
-            <span>{isLocking ? 'Locking Request Exclusively...' : 'Accept Request (Locks It)'}</span>
-          </button>
+          <div className="flex-1 sm:flex-initial sm:min-w-[300px] space-y-2">
+            <button
+              onClick={handleAccept}
+              disabled={isLocking || isProposing || currentUser.helperRegistrationStatus !== 'approved'}
+              className="w-full h-12 px-6 rounded-btn bg-brand-teal hover:bg-brand-teal-dark text-white font-heading font-bold text-sm shadow-md disabled:opacity-50 flex items-center justify-center gap-2"
+            >
+              <Lock className="w-4 h-4" />
+              <span>{isLocking ? 'Accepting…' : 'Accept requested deadline'}</span>
+            </button>
+            <div className="space-y-1.5">
+              <label className="block text-[11px] text-neutral-secondary">
+                Or propose a different deadline (IST)
+              </label>
+              <input
+                type="datetime-local"
+                min={campusDateTimeInputAfter(0)}
+                value={proposedDeadline}
+                onChange={(event) => setProposedDeadline(event.target.value)}
+                className="w-full h-10 px-2.5 rounded-input border border-neutral-border text-xs"
+              />
+              <button
+                onClick={handleProposeDeadline}
+                disabled={isProposing || isLocking || !proposedDeadline || currentUser.helperRegistrationStatus !== 'approved'}
+                className="w-full h-10 rounded-btn border border-brand-teal text-brand-teal font-semibold text-xs disabled:opacity-50"
+              >
+                {isProposing ? 'Sending proposal…' : 'Propose deadline for customer approval'}
+              </button>
+              {currentUser.helperRegistrationStatus !== 'approved' && (
+                <p className="text-[11px] text-amber-800">
+                  Approved collateral is required first. <button className="underline" onClick={() => onNavigate('/app/helper/registration')}>Open helper registration</button>
+                </p>
+              )}
+            </div>
+          </div>
         </div>
       </div>
     </div>

@@ -7,7 +7,8 @@ import {
   User,
   Compass,
   Briefcase,
-  Calendar
+  Calendar,
+  Wallet
 } from 'lucide-react';
 import { UserRole } from '../../types';
 
@@ -46,6 +47,7 @@ export const AppBottomNav: React.FC<AppBottomNavProps> = ({
   const helperTabs: TabItem[] = [
     { label: 'Feed', path: '/app/helper/feed', icon: Compass },
     { label: 'My Jobs', shortLabel: 'Jobs', path: '/app/helper/jobs', icon: Briefcase },
+    { label: 'Collateral', shortLabel: 'Funds', path: '/app/helper/registration', icon: Wallet },
     { label: 'Availability', shortLabel: 'Avail', path: '/app/helper/availability', icon: Calendar },
     { label: 'Profile', path: '/app/profile', icon: User },
   ];

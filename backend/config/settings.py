@@ -6,6 +6,8 @@ read from the environment. See .env.example. Nothing real is hardcoded.
 import os
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # --- Load .env file if present ---
@@ -28,7 +30,6 @@ if not SECRET_KEY:
         # a predictable SECRET_KEY lets anyone forge sessions/tokens.
         SECRET_KEY = "local-dev-fallback-secret-key-needit"
     else:
-        from django.core.exceptions import ImproperlyConfigured
         raise ImproperlyConfigured(
             "DJANGO_SECRET_KEY must be set when DJANGO_DEBUG is not true"
         )
@@ -122,11 +123,11 @@ REST_FRAMEWORK = {
 
 COLLEGE_EMAIL_DOMAINS = [
     domain.strip().lower().lstrip("@")  # tolerate "@sastra.ac.in" style entries
-    for domain in os.environ.get("COLLEGE_EMAIL_DOMAINS", "").split(",")
+    for domain in os.environ.get("COLLEGE_EMAIL_DOMAINS", "sastra.ac.in").split(",")
     if domain.strip()
 ]
 # Google sign-in: OAuth Web client ID from Google Auth platform → Clients.
-# Blank = /api/auth/google/ answers 503 (password register/login still works).
+# Blank = /api/auth/google/ answers 503; no other sign-in method is enabled.
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
 PROHIBITED_ITEMS = [
     item.strip().lower()
@@ -134,9 +135,12 @@ PROHIBITED_ITEMS = [
     if item.strip()
 ]
 
-# --- Payments: which provider mode is active ---
-# 'manual' (pilot: record direct-UPI attestations) or a gateway provider.
-PAYMENT_PROVIDER = os.environ.get("PAYMENT_PROVIDER", "manual")
+# --- Payments: only helper-directed UPI is enabled for the pilot ---
+PAYMENT_PROVIDER = os.environ.get("PAYMENT_PROVIDER", "manual").strip().lower()
+if PAYMENT_PROVIDER != "manual":
+    raise ImproperlyConfigured(
+        "Only direct helper UPI is enabled; gateway providers need a separate approved release."
+    )
 RAZORPAY_KEY_ID = os.environ.get("RAZORPAY_KEY_ID", "")
 RAZORPAY_KEY_SECRET = os.environ.get("RAZORPAY_KEY_SECRET", "")
 RAZORPAY_WEBHOOK_SECRET = os.environ.get("RAZORPAY_WEBHOOK_SECRET", "")
@@ -158,42 +162,6 @@ if not DEBUG:
     CSRF_TRUSTED_ORIGINS = [
         o.strip() for o in os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",") if o.strip()
     ]
-
-# --- Email (verification links) ---
-# Render's free tier BLOCKS outbound SMTP (ports 25/465/587), so production
-# uses an HTTP email API via anymail. Provider priority: SendGrid (100/day
-# free, no card, single-sender Gmail verification), then Brevo (300/day but
-# IP-restricts some accounts — unusable from Render's dynamic egress IPs).
-# Plain SMTP (EMAIL_HOST et al.) still works for local/dev where port 587 is
-# open. With none configured, register returns the token in the API
-# response (pilot mode).
-SENDGRID_API_KEY = os.environ.get("SENDGRID_API_KEY", "")
-BREVO_API_KEY = os.environ.get("BREVO_API_KEY", "")
-EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
-EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
-EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "true").lower() == "true"
-EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
-EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
-DEFAULT_FROM_EMAIL = os.environ.get(
-    "DEFAULT_FROM_EMAIL", EMAIL_HOST_USER or "Need It <noreply@needit.in>")
-if SENDGRID_API_KEY:
-    EMAIL_BACKEND = "anymail.backends.sendgrid.EmailBackend"
-    ANYMAIL = {"SENDGRID_API_KEY": SENDGRID_API_KEY}
-    EMAIL_CONFIGURED = True
-elif BREVO_API_KEY:
-    EMAIL_BACKEND = "anymail.backends.brevo.EmailBackend"
-    ANYMAIL = {"BREVO_API_KEY": BREVO_API_KEY}
-    EMAIL_CONFIGURED = True
-elif EMAIL_HOST and EMAIL_HOST_USER:
-    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
-    EMAIL_CONFIGURED = True
-else:
-    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
-    EMAIL_CONFIGURED = False
-EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND", EMAIL_BACKEND)
-
-# Public origin of THIS api, used to build verification links in emails.
-PUBLIC_API_BASE_URL = os.environ.get("PUBLIC_API_BASE_URL", "http://localhost:8000").rstrip("/")
 
 # --- CORS (web app on a different origin calls the API) ---
 CORS_ALLOWED_ORIGINS = os.environ.get(
@@ -221,13 +189,9 @@ CLOUDINARY_API_KEY = os.environ.get("CLOUDINARY_API_KEY", "")
 CLOUDINARY_API_SECRET = os.environ.get("CLOUDINARY_API_SECRET", "")
 CLOUDINARY_FOLDER = os.environ.get("CLOUDINARY_FOLDER", "needit-evidence")
 
-# --- Razorpay (merchant of record, BASE account — no Route until ₹40L) ---
-# Blank keys = the razorpay_base provider refuses to create charges.
-# PAYMENT_PROVIDER=razorpay_base flips collection from manual UPI to gateway.
-RAZORPAY_KEY_ID = os.environ.get("RAZORPAY_KEY_ID", "")
-RAZORPAY_KEY_SECRET = os.environ.get("RAZORPAY_KEY_SECRET", "")
-RAZORPAY_WEBHOOK_SECRET = os.environ.get("RAZORPAY_WEBHOOK_SECRET", "")
-
+# --- Legacy Razorpay provider (not approved for the current pilot) ---
+# Keep the pilot on PAYMENT_PROVIDER=manual. Enabling a gateway needs a
+# separate product, compliance, custody, refund, and operations decision.
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "Asia/Kolkata"
 USE_I18N = True

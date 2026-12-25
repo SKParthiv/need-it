@@ -58,6 +58,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   const helperItems: SidebarItem[] = [
     { label: 'Request Feed', path: '/app/helper/feed', icon: Compass },
     { label: 'My Delivery Jobs', path: '/app/helper/jobs', icon: Briefcase },
+    { label: 'Registration & Collateral', path: '/app/helper/registration', icon: Wallet },
     { label: 'Going Out Times', path: '/app/helper/availability', icon: Calendar },
     { label: 'Profile Settings', path: '/app/profile', icon: User },
     { label: 'Report a Problem', path: '/app/report', icon: ShieldAlert },

@@ -114,8 +114,9 @@ export const PayoutsPanel: React.FC = () => {
             Helper Payouts
           </h2>
           <p className="text-xs text-neutral-secondary mt-1">
-            The platform holds the money (merchant of record). Settle helpers daily — one tap per
-            person, then paste the UTR from your bank app.
+            This ledger is only for gateway-collected payments. The current
+            direct-UPI pilot creates no platform payout; Need It does not hold
+            those funds.
           </p>
         </div>
         <div className="flex items-center gap-2">
