@@ -71,6 +71,10 @@ def accept(request, pk):
 @api_view(["POST"])
 def propose_deadline(request, pk):
     from rest_framework import serializers
+    from apps.trust.services import block_reason
+    reason = block_reason(request.user, "helper")
+    if reason:
+        return Response({"detail": reason}, status=status.HTTP_403_FORBIDDEN)
     deadline = serializers.DateTimeField().run_validation(request.data.get("neededBy"))
     try:
         obj = services.propose_deadline(pk, request.user, deadline)
