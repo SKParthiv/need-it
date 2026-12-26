@@ -58,9 +58,17 @@ use separate preview services and credentials:
    `CORS_ALLOWED_ORIGINS` and the test OAuth client's authorized JavaScript
    origins. Keep the SASTRA Workspace domain restriction.
 6. Open the Pages preview URL and test customer sign-in, helper onboarding,
-   portal switching, and prohibited-item rejection. Use authorized test
-   accounts; do not make real payments. Check the dev Render logs and
-   `/api/health/` if the preview cannot reach the API.
+   portal switching, prohibited-item rejection, private availability, and
+   the 60-minute waiting badge. Use authorized test accounts.
+7. With an approved dev helper and a customer-payment QR, create a low-cost
+   request, approve its actual prices, and check that the customer can choose
+   only fees that keep the total at or below ₹50. Do not transfer money or
+   tap “I've sent payment” during a smoke test. Preparing payment creates a
+   pending record in the isolated dev database; leave it there or clean it up
+   through the normal dev workflow.
+8. Never change Cloudflare Production variables or the production Render
+   service for these checks. Check the dev Render logs and `/api/health/` if
+   the preview cannot reach the API.
 
 The repository does not create these provider resources or change production
 settings. If Pages preview deployments are still disabled, enabling previews

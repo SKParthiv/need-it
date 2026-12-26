@@ -10,6 +10,28 @@ const TOKEN_KEY = 'needit_auth_token';
 const API_BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 const USER_KEY = 'needit_user_data';
 
+function apiUrl(endpoint: string): string {
+  if (import.meta.env.PROD && !API_BASE) {
+    throw new Error(
+      'Production API is not configured. Set VITE_API_URL to the Render API origin in Cloudflare Pages and redeploy.'
+    );
+  }
+  return `${API_BASE}/api${endpoint}`;
+}
+
+async function fetchApi(endpoint: string, options: RequestInit = {}): Promise<Response> {
+  try {
+    return await fetch(apiUrl(endpoint), options);
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new Error(
+        'Could not reach the Need It API. Check VITE_API_URL, backend availability, and the backend CORS allowlist.'
+      );
+    }
+    throw error;
+  }
+}
+
 export const getStoredToken = (): string | null => {
   return localStorage.getItem(TOKEN_KEY);
 };
@@ -44,7 +66,7 @@ async function apiFetch<T = any>(endpoint: string, options: RequestInit = {}): P
     headers['Authorization'] = `Token ${token}`;
   }
 
-  const response = await fetch(`${API_BASE}/api${endpoint}`, {
+  const response = await fetchApi(endpoint, {
     ...options,
     headers,
   });
@@ -76,7 +98,7 @@ async function apiFetch<T = any>(endpoint: string, options: RequestInit = {}): P
 
 async function apiFetchBlob(endpoint: string): Promise<Blob> {
   const token = getStoredToken();
-  const response = await fetch(`${API_BASE}/api${endpoint}`, {
+  const response = await fetchApi(endpoint, {
     headers: token ? { Authorization: `Token ${token}` } : {},
   });
   if (!response.ok) {
@@ -387,6 +409,27 @@ export const api = {
 
   async getHelperRegistration() {
     return apiFetch<any>('/helper-registration/');
+  },
+
+  // --- Private helper availability ---
+  async listAvailability() {
+    return apiFetch<{
+      windows: Array<{ id: number; date: string; timeWindow: string; status: string }>;
+    }>('/availability/');
+  },
+
+  async addAvailability(date: string, timeWindow: string) {
+    return apiFetch<{ id: number; date: string; timeWindow: string; status: string }>(
+      '/availability/add/',
+      {
+        method: 'POST',
+        body: JSON.stringify({ date, timeWindow }),
+      },
+    );
+  },
+
+  async deleteAvailability(id: number) {
+    return apiFetch(`/availability/${id}/`, { method: 'DELETE' });
   },
 
   async getHelperDeposits() {

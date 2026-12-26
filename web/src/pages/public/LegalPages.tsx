@@ -31,7 +31,7 @@ export const LegalPages: React.FC<LegalPagesProps> = ({ type, onNavigate }) => {
         {
           id: 'rights',
           heading: '4. Student Rights under DPDP Act',
-          text: 'You maintain the right to review the information associated with your account, correct inaccurate hostel block preferences, or request full account deletion upon graduation by emailing support.needit@sastra.ac.in.'
+          text: 'You can review and correct profile information in the app. There is no in-app account deletion workflow or verified public support address configured yet.'
         }
       ]
     },
@@ -48,7 +48,7 @@ export const LegalPages: React.FC<LegalPagesProps> = ({ type, onNavigate }) => {
         {
           id: 'prohibited',
           heading: '2. Prohibited Goods & Dietary Restrictions',
-          text: 'All non-vegetarian food items (chicken, mutton, fish, egg, meat, seafood) are strictly prohibited on campus premises under university regulations. Alcohol, tobacco, vape cartridges, prescription narcotics, and hazardous items are also strictly barred. Pilot orders cannot exceed 5 kg in weight or ₹1,500 in total retail value.'
+          text: 'Non-vegetarian food, alcohol, tobacco, vapes, prescription drugs, and other prohibited items cannot be requested. The app does not enforce a package weight or ₹1,500 item-value limit. The approved item cost plus the customer-selected helper fee must not exceed the ₹50 pilot payment cap.'
         },
         {
           id: 'cancellation',

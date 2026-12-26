@@ -22,8 +22,6 @@ export const prohibitedItemsList = [
   { category: 'Substances', item: 'Tobacco, cigarettes & vape pods', reason: 'Prohibited by college campus regulations.' },
   { category: 'Medicines', item: 'Prescription & scheduled drugs', reason: 'Only over-the-counter paracetamol/band-aids permitted.' },
   { category: 'Safety', item: 'Weapons, knives, fireworks & hazardous fluids', reason: 'Zero-tolerance campus safety regulation.' },
-  { category: 'Pilot Caps', item: 'Electronics/valuables exceeding ₹1,500', reason: 'Pilot phase limit to protect student peers.' },
-  { category: 'Pilot Caps', item: 'Luggage/packages exceeding 5kg or oversized', reason: 'Helper must be able to carry safely on foot or bike.' }
 ];
 
 export const mockOrders: Order[] = [];

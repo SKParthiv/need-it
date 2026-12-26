@@ -103,20 +103,12 @@ export const Header: React.FC<HeaderProps> = ({
             {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
           </button>
 
-          {/* Log in button */}
+          {/* One sign-in entry covers both new and returning Google accounts. */}
           <button
             onClick={() => onNavigate('/login')}
             className="hidden sm:inline-flex h-10 px-4 items-center justify-center rounded-btn text-sm font-medium text-neutral-body dark:text-neutral-dark-text hover:bg-neutral-surface-alt dark:hover:bg-slate-800 transition-colors"
           >
-            Log in
-          </button>
-
-          {/* Get started primary CTA */}
-          <button
-            onClick={() => onNavigate('/register')}
-            className="h-10 px-4 sm:px-5 inline-flex items-center justify-center rounded-btn bg-brand-indigo hover:bg-brand-indigo-dark text-white text-sm font-medium shadow-sm transition-colors"
-          >
-            Get started
+            Sign in
           </button>
 
           {/* Mobile Menu Hamburger */}
@@ -158,18 +150,9 @@ export const Header: React.FC<HeaderProps> = ({
                 onNavigate('/login');
                 setMobileMenuOpen(false);
               }}
-              className="w-full h-11 rounded-btn border border-neutral-border dark:border-slate-700 text-sm font-medium text-neutral-body dark:text-neutral-dark-text hover:bg-neutral-surface-alt"
-            >
-              Log in
-            </button>
-            <button
-              onClick={() => {
-                onNavigate('/register');
-                setMobileMenuOpen(false);
-              }}
               className="w-full h-11 rounded-btn bg-brand-indigo text-white text-sm font-medium hover:bg-brand-indigo-dark"
             >
-              Get started
+              Sign in / create account
             </button>
           </div>
         </div>

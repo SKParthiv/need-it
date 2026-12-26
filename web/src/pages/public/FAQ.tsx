@@ -20,7 +20,7 @@ export const FAQ: React.FC<FAQProps> = ({ onNavigate }) => {
         },
         {
           q: 'Can I switch between being a Customer and a Helper?',
-          a: 'No. Choose customer or helper when you first sign in with Google. The account keeps that role.'
+          a: 'A verified customer can start helper enrollment from the customer portal. After promotion, use the Customer and Delivery switch in the app header. Helper actions still require staff-approved enrollment and collateral.'
         },
         {
           q: 'Is there an upfront subscription fee?',
@@ -44,12 +44,12 @@ export const FAQ: React.FC<FAQProps> = ({ onNavigate }) => {
           a: 'No. Strictly prohibited. Under SASTRA campus regulations, non-vegetarian food items (chicken, mutton, meat, fish, egg, seafood, etc.) are strictly barred from being requested, transported, or delivered on campus.'
         },
         {
-          q: 'What is the maximum allowed package weight?',
-          a: 'For our campus pilot, the maximum weight is 5 kg. Items must be safely transportable by a student walking or cycling.'
+          q: 'Is there a package weight limit?',
+          a: 'The app does not enforce a weight limit. Only request items a student helper can safely carry.'
         },
         {
           q: 'What happens if my order remains open for too long?',
-          a: 'If no helper has accepted within 30 minutes, an amber "Waiting long" banner appears on your order card, allowing you to extend the needed-by time or raise the offered helper fee.'
+          a: 'An informational "Waiting long" badge appears after an open request has waited 60 minutes. It does not change the deadline or fee.'
         },
         {
           q: 'Can I request items from multiple stores in one post?',
@@ -70,7 +70,7 @@ export const FAQ: React.FC<FAQProps> = ({ onNavigate }) => {
         },
         {
           q: 'How does the "Going out" availability feature work?',
-          a: 'You can set a future time window (e.g., "Tonight 7 PM - 9 PM"). Other students in your hostel block will be alerted to schedule orders around your shopping trip.'
+          a: 'You can save a custom date and time window for your own reference. These private entries are not shown to other students and do not send alerts.'
         },
         {
           q: 'Can day scholars deliver to hostel residents?',
@@ -83,7 +83,7 @@ export const FAQ: React.FC<FAQProps> = ({ onNavigate }) => {
       questions: [
         {
           q: 'How is the helper fee calculated?',
-          a: 'The suggested fee is between ₹20 and ₹50, based on distance from campus gates to the hostel and package size (S/M/L).'
+          a: 'The customer chooses a whole-rupee fee from ₹20 to ₹50 before payment. Need It does not calculate the fee from distance or package size. Item cost plus fee cannot exceed ₹50, so the available fee depends on item cost.'
         },
         {
           q: 'How do I pay for the items purchased?',
@@ -137,11 +137,11 @@ export const FAQ: React.FC<FAQProps> = ({ onNavigate }) => {
         },
         {
           q: 'What if an item is damaged during transit?',
-          a: 'Use the persistent "Report a problem" button. The student club review team will inspect photos and mediate a fair resolution within 2 hours.'
+          a: 'File an order-linked report in the app. It creates a record for staff review; there is no published response time or automatic refund.'
         },
         {
           q: 'How do I report inappropriate behavior?',
-          a: 'Tap "Report a problem" from any order or user profile. Violations of campus conduct result in immediate suspension and notification to hostel authorities.'
+          a: 'File an issue against an accepted or completed order in the app. Standalone profile reports and automatic account suspension are not available.'
         }
       ]
     }

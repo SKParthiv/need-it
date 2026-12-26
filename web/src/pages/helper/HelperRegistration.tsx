@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, BadgeCheck, Upload } from 'lucide-react';
 import { api } from '../../services/api';
 import { useWebApp } from '../../context/WebAppContext';
@@ -17,13 +17,16 @@ export const HelperRegistration: React.FC<HelperRegistrationProps> = ({ onNaviga
   const [amount, setAmount] = useState('100');
   const [transferReference, setTransferReference] = useState('');
   const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [isSavingQr, setIsSavingQr] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [qrRetry, setQrRetry] = useState(0);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setError('');
+    setIsRefreshing(true);
     try {
       const [nextRegistration, nextDeposits] = await Promise.all([
         api.getHelperRegistration(),
@@ -31,21 +34,27 @@ export const HelperRegistration: React.FC<HelperRegistrationProps> = ({ onNaviga
       ]);
       setRegistration(nextRegistration);
       setDeposits(nextDeposits);
-      await refreshCurrentUser();
     } catch (loadError: any) {
       setError(loadError?.message || 'Could not load helper registration.');
     } finally {
       setIsLoading(false);
+      setIsRefreshing(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     void load();
-    const timer = window.setInterval(() => {
-      if (!document.hidden) void load();
-    }, 15000);
-    return () => window.clearInterval(timer);
-  }, []);
+  }, [load]);
+
+  const handleRefresh = async () => {
+    setQrRetry((value) => value + 1);
+    await load();
+    try {
+      await refreshCurrentUser();
+    } catch (refreshError: any) {
+      setError(refreshError?.message || 'Could not refresh your account status.');
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -53,6 +62,7 @@ export const HelperRegistration: React.FC<HelperRegistrationProps> = ({ onNaviga
       setDepositQrUrl(null);
       return () => { active = false; };
     }
+    setDepositQrUrl(null);
     api.getCollateralDepositQr()
       .then((image) => {
         if (active) setDepositQrUrl(URL.createObjectURL(image));
@@ -61,7 +71,7 @@ export const HelperRegistration: React.FC<HelperRegistrationProps> = ({ onNaviga
         if (active) setError(loadError?.message || 'Could not load the collateral deposit QR.');
       });
     return () => { active = false; };
-  }, [registration?.depositQrAvailable]);
+  }, [registration?.depositQrAvailable, qrRetry]);
 
   useEffect(() => () => {
     if (depositQrUrl) URL.revokeObjectURL(depositQrUrl);
@@ -73,6 +83,13 @@ export const HelperRegistration: React.FC<HelperRegistrationProps> = ({ onNaviga
 
   const chooseHelperQr = (file?: File) => {
     if (helperQrPreview) URL.revokeObjectURL(helperQrPreview);
+    if (file && file.size > 2 * 1024 * 1024) {
+      setHelperQrFile(null);
+      setHelperQrPreview(null);
+      setError('QR image must be 2 MiB or smaller.');
+      setSuccess('');
+      return;
+    }
     setHelperQrFile(file || null);
     setHelperQrPreview(file ? URL.createObjectURL(file) : null);
     setError('');
@@ -90,8 +107,8 @@ export const HelperRegistration: React.FC<HelperRegistrationProps> = ({ onNaviga
     try {
       await api.uploadHelperQr(helperQrFile);
       setHelperQrFile(null);
+      setRegistration((current) => current ? { ...current, hasHelperQr: true } : current);
       setSuccess('Customer payment QR saved.');
-      await load();
     } catch (uploadError: any) {
       setError(uploadError?.message || 'Could not save your payment QR.');
     } finally {
@@ -141,13 +158,35 @@ export const HelperRegistration: React.FC<HelperRegistrationProps> = ({ onNaviga
         </p>
       </header>
 
-      {error && <p role="alert" className="p-3 rounded-card bg-rose-50 text-rose-800 text-sm">{error}</p>}
+      {error && (
+        <div role="alert" className="p-3 rounded-card bg-rose-50 dark:bg-rose-950/30 text-rose-800 dark:text-rose-200 text-sm flex flex-wrap items-center justify-between gap-3">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => void handleRefresh()}
+            disabled={isRefreshing}
+            className="font-semibold underline disabled:opacity-50"
+          >
+            Reload status and QR
+          </button>
+        </div>
+      )}
       {success && <p role="status" className="p-3 rounded-card bg-emerald-50 text-emerald-800 text-sm">{success}</p>}
 
       <section className="rounded-card border border-neutral-border bg-white p-5 space-y-2">
-        <div className="flex items-center gap-2">
-          <BadgeCheck className="w-5 h-5 text-brand-teal" />
-          <h2 className="font-bold">Status: {registration?.status?.replaceAll('_', ' ')}</h2>
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <BadgeCheck className="w-5 h-5 text-brand-teal" />
+            <h2 className="font-bold">Status: {registration?.status?.replaceAll('_', ' ') || 'Unavailable'}</h2>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleRefresh()}
+            disabled={isRefreshing}
+            className="text-xs font-semibold text-brand-indigo hover:underline disabled:opacity-50"
+          >
+            {isRefreshing ? 'Refreshing…' : 'Refresh'}
+          </button>
         </div>
         <p className="text-sm text-neutral-secondary">
           Verified collateral: ₹{registration?.verifiedCollateralBalance ?? 0}. Minimum required to accept requests: ₹100.
@@ -158,8 +197,9 @@ export const HelperRegistration: React.FC<HelperRegistrationProps> = ({ onNaviga
       <section className="rounded-card border border-neutral-border bg-white p-5 space-y-3">
         <h2 className="font-bold">Your customer payment QR</h2>
         <p className="text-xs text-neutral-secondary">
-          Customers see this only after prices are approved and the total is within the ₹50 demo limit.
+          Customers see this after prices are approved. Payment is direct UPI; item cost plus the selected ₹20–₹50 fee cannot exceed ₹50.
         </p>
+        <p className="text-[11px] text-neutral-secondary">Maximum file size: 2 MiB.</p>
         {helperQrPreview && (
           <img src={helperQrPreview} alt="Selected customer payment QR preview" className="w-40 h-40 object-contain bg-white border rounded-lg p-2" />
         )}
@@ -173,7 +213,10 @@ export const HelperRegistration: React.FC<HelperRegistrationProps> = ({ onNaviga
               type="file"
               accept="image/png,image/jpeg,image/webp"
               className="sr-only"
-              onChange={(event) => chooseHelperQr(event.target.files?.[0])}
+              onChange={(event) => {
+                chooseHelperQr(event.target.files?.[0]);
+                event.currentTarget.value = '';
+              }}
             />
           </label>
           <button
@@ -201,6 +244,11 @@ export const HelperRegistration: React.FC<HelperRegistrationProps> = ({ onNaviga
             Your latest deposit is awaiting staff review; wait for its decision before submitting another.
           </p>
         )}
+        {!registration?.hasHelperQr && (
+          <p className="text-xs text-amber-800" role="status">
+            Save your customer payment QR before submitting collateral.
+          </p>
+        )}
         <form onSubmit={submitDeposit} className="space-y-3">
           <label className="block text-xs font-semibold">
             Deposit amount (₹)
@@ -211,7 +259,7 @@ export const HelperRegistration: React.FC<HelperRegistrationProps> = ({ onNaviga
               required
               value={amount}
               onChange={(event) => setAmount(event.target.value)}
-              className="mt-1 w-full h-10 px-3 rounded-input border border-neutral-border"
+              className="mt-1 w-full h-10 px-3 rounded-input bg-white dark:bg-slate-800 border border-neutral-border dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-indigo"
             />
           </label>
           <label className="block text-xs font-semibold">
@@ -221,7 +269,7 @@ export const HelperRegistration: React.FC<HelperRegistrationProps> = ({ onNaviga
               required
               value={transferReference}
               onChange={(event) => setTransferReference(event.target.value)}
-              className="mt-1 w-full h-10 px-3 rounded-input border border-neutral-border"
+              className="mt-1 w-full h-10 px-3 rounded-input bg-white dark:bg-slate-800 border border-neutral-border dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-indigo"
             />
           </label>
           <button

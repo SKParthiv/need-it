@@ -216,7 +216,7 @@ export const ClubConsole: React.FC<ClubConsoleProps> = ({
                           {o.items.map((it) => it.name).join(', ')}
                         </span>
                       </div>
-                      <span className="font-mono font-bold">₹{o.totalCost}</span>
+                      <span className="font-mono font-bold">Items: ₹{o.itemCost}</span>
                     </div>
                   ))
                 )}
@@ -458,7 +458,7 @@ export const ClubConsole: React.FC<ClubConsoleProps> = ({
                   <th className="p-3.5 font-semibold text-neutral-secondary">Order ID</th>
                   <th className="p-3.5 font-semibold text-neutral-secondary">Items</th>
                   <th className="p-3.5 font-semibold text-neutral-secondary">Needed By</th>
-                  <th className="p-3.5 font-semibold text-neutral-secondary">Fee</th>
+                  <th className="p-3.5 font-semibold text-neutral-secondary">Helper fee</th>
                   <th className="p-3.5 font-semibold text-neutral-secondary">Status</th>
                   <th className="p-3.5 font-semibold text-neutral-secondary">Alerts</th>
                 </tr>
@@ -476,7 +476,7 @@ export const ClubConsole: React.FC<ClubConsoleProps> = ({
                       <td className="p-3.5 font-mono font-bold">#{o.id}</td>
                       <td className="p-3.5 font-medium">{o.items.map((it) => it.name).join(', ')}</td>
                       <td className="p-3.5 text-neutral-secondary">{o.neededBy}</td>
-                      <td className="p-3.5 font-mono font-bold text-brand-teal">₹{o.helperFee}</td>
+                      <td className="p-3.5 text-neutral-secondary">Chosen at payment</td>
                       <td className="p-3.5">
                         <StatusChip status={o.status} size="sm" />
                       </td>

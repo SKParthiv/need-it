@@ -78,7 +78,7 @@ function mapBackendRequestToOrder(req: any): Order {
     expectedPrice: it.expectedPrice,
     actualPrice: it.actualPrice ?? undefined,
     notes: it.notes || '',
-    category: 'Stationery',
+    category: it.category || 'Uncategorized',
     status: it.status || 'pending',
     replacementProposal: it.replacementProposal || undefined,
     evidencePhotoUrl: it.evidencePhotoUrl || undefined,
@@ -86,20 +86,25 @@ function mapBackendRequestToOrder(req: any): Order {
   }));
 
   const itemCost = items.reduce(
-    (sum, cur) => sum + (cur.actualPrice ?? cur.expectedPrice) * cur.quantity,
+    (sum, cur) => cur.status === 'unavailable'
+      ? sum
+      : sum + (cur.actualPrice ?? cur.expectedPrice) * cur.quantity,
     0
   );
-  const helperFee = req.helperFee || 30;
+  const helperFee = req.helperFee ?? 0;
+  const createdAt = req.createdAt ? new Date(req.createdAt) : null;
+  const createdAtTimestamp = createdAt && !Number.isNaN(createdAt.getTime())
+    ? createdAt.getTime()
+    : null;
 
   return {
     id: String(req.id),
-    customerName: req.customerName || 'Student Requester',
-    customerAlias: req.customerAlias || `Student #${String(req.id).padStart(4, '0')}`,
-    customerHostel: req.customerHostel || 'Hostel Block A',
-    pickupPoint: req.pickupPoint || 'Campus Pickup Point',
+    customerName: req.customerName || 'Customer',
+    customerAlias: req.customerAlias || req.customerName || 'Customer',
+    customerHostel: req.customerHostel || '',
+    pickupPoint: req.pickupPoint || '',
     items,
-    category: 'Stationery',
-    sizeTag: items.length > 2 ? 'M' : 'S',
+    category: req.category || 'Uncategorized',
     neededBy: req.neededBy
       ? new Intl.DateTimeFormat('en-IN', {
           timeZone: 'Asia/Kolkata',
@@ -110,16 +115,19 @@ function mapBackendRequestToOrder(req: any): Order {
     neededByAt: req.neededBy || undefined,
     proposedNeededBy: req.proposedNeededBy || undefined,
     isUrgent: !!req.isUrgent,
-    isWaitingLong: false,
+    isWaitingLong:
+      req.status === 'open' &&
+      createdAtTimestamp !== null &&
+      Date.now() - createdAtTimestamp >= 60 * 60 * 1000,
     helperFee,
     itemCost,
     totalCost: itemCost + helperFee,
     status: req.status as OrderStatus,
-    createdAt: req.createdAt
-      ? new Date(req.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      : 'Just now',
+    createdAt: createdAtTimestamp === null
+      ? ''
+      : createdAt?.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) || '',
     helperId: req.helperId ? String(req.helperId) : undefined,
-    helperName: req.helperId ? 'Helper Priya' : undefined,
+    helperName: req.helperName || undefined,
     handoverCode: req.handoverCode || undefined, // server sends it to the customer only
   };
 }
@@ -246,9 +254,9 @@ export const WebAppProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       name: `${user.first_name || ''} ${user.last_name || ''}`.trim() || user.username,
       email: user.email,
       accountRole,
-      alias: `Student #${user.id || ''}`,
-      hostel: user.hostel_block || 'Campus Hostel',
-      pickupPoint: user.pickup_point || 'Boys’ Hostel Area',
+      alias: `${user.first_name || ''} ${user.last_name || ''}`.trim(),
+      hostel: user.hostel_block || '',
+      pickupPoint: user.pickup_point || '',
       isVerified: !!user.is_verified_student,
       upiId: user.upi_id || '',
       helperRegistrationStatus:
@@ -360,7 +368,7 @@ export const WebAppProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   };
 
-  const payOrder = async (orderId: string, fee = 30) => {
+  const payOrder = async (orderId: string, fee: number) => {
     const numOrderId = parseInt(orderId, 10);
     if (isNaN(numOrderId)) throw new Error('Invalid order ID.');
     const response = await api.pay(numOrderId, fee);
@@ -395,7 +403,7 @@ export const WebAppProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const newMsg: ChatMessage = {
       id: `msg-${Date.now()}`,
       senderRole: role === 'customer' ? 'customer' : 'helper',
-      senderName: role === 'customer' ? currentUser.name : 'Helper Priya',
+      senderName: currentUser.name,
       text,
       photoUrl,
       timestamp: 'Just now',
@@ -409,7 +417,7 @@ export const WebAppProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         [orderId]: {
           id: `chat-${orderId}`,
           orderId,
-          counterpartName: role === 'customer' ? 'Helper Priya' : 'Customer',
+          counterpartName: role === 'customer' ? 'Assigned Helper' : 'Customer',
           counterpartRole: role === 'customer' ? 'helper' : 'customer',
           lastMessage: text,
           lastMessageTime: 'Just now',

@@ -65,13 +65,13 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({ onNavigate }) => {
     {
       num: 1,
       title: 'Sign in & set availability',
-      desc: 'Log in with your verified SASTRA email (your_reg_no@sastra.ac.in) and optionally mark "I am going out" to let dorm peers know your route.',
+      desc: 'Log in with your verified SASTRA email (your_reg_no@sastra.ac.in). You can save private date and time notes; they are not shared with peers.',
       icon: UserCheck
     },
     {
       num: 2,
       title: 'Browse open request feed',
-      desc: 'See campus orders sorted by category, distance, size (S/M/L), and offered helper fee (₹20–₹50).',
+      desc: 'Browse open requests with their requested items, deadline, pickup point, and urgency. The customer chooses the helper fee before payment.',
       icon: Clock
     },
     {
@@ -89,7 +89,7 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({ onNavigate }) => {
     {
       num: 5,
       title: 'Hand over at campus point',
-      desc: 'Head back to campus and meet at the pre-selected public pickup location (e.g., Hostel Block A lounge).',
+      desc: 'Meet at the public campus handover location selected for the request.',
       icon: MessageSquare
     },
     {
@@ -230,7 +230,7 @@ export const HowItWorks: React.FC<HowItWorksProps> = ({ onNavigate }) => {
                 Waiting Too Long?
               </h4>
               <p className="text-xs text-neutral-secondary dark:text-neutral-dark-secondary leading-relaxed">
-                If your order stays open without an accept, tap the amber alert to extend your needed-by window or raise the offered helper fee.
+                An informational badge appears after an open request has waited 60 minutes. It does not change your deadline or helper fee.
               </p>
             </div>
 

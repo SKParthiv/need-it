@@ -147,14 +147,14 @@ export const Home: React.FC<HomeProps> = ({ onNavigate }) => {
               {/* Display Headline (10.3: lines fade-up 16px, 60ms stagger) */}
               <h1 className="font-heading font-extrabold text-3xl sm:text-5xl lg:text-6xl text-neutral-ink dark:text-neutral-dark-text tracking-tight leading-[1.1] animate-slide-up">
                 Get what you need <br className="hidden sm:inline" />
-                <span className="text-transparent bg-clip-text bg-gradient-to-r from-brand-indigo to-violet-600 dark:from-brand-indigo-darkmode dark:to-violet-400">
+                <span className="text-brand-indigo dark:text-brand-indigo-darkmode">
                   without leaving campus
                 </span>
               </h1>
 
               {/* Sub-headline */}
               <p className="text-base sm:text-lg text-neutral-secondary dark:text-neutral-dark-secondary max-w-2xl mx-auto lg:mx-0 leading-relaxed animate-fade-in" style={{ animationDelay: '120ms' }}>
-                Exam prep? Late study night? Student peers who are already heading out pick up your food, stationery, and medicines for a modest ₹20–₹50 helper fee.
+                Exam prep? Late study night? Student peers can pick up permitted campus essentials. Choose a ₹20–₹50 helper fee before payment; item cost plus fee cannot exceed ₹50.
               </p>
 
               {/* CTAs (10.3: CTA fade-up after headline) */}
@@ -175,27 +175,15 @@ export const Home: React.FC<HomeProps> = ({ onNavigate }) => {
                 </button>
               </div>
 
-              {/* Social Proof Line */}
-              <div className="pt-4 flex items-center justify-center lg:justify-start gap-6 text-xs text-neutral-secondary dark:text-neutral-dark-secondary animate-fade-in" style={{ animationDelay: '240ms' }}>
-                <div className="flex items-center gap-2">
-                  <div className="w-2 h-2 rounded-full bg-emerald-500 animate-beacon" />
-                  <span>350+ Verified Students</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <div className="w-2 h-2 rounded-full bg-brand-indigo animate-beacon" />
-                  <span>Avg. Delivery &lt; 35 mins</span>
-                </div>
-              </div>
-
-              {/* Dynamic live campus errand floating card */}
+              {/* Example card; this is not live order data. */}
               <div className="pt-2 flex justify-center lg:justify-start">
                 <div className="float-hero-badge-1 inline-flex items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-white/95 dark:bg-slate-800/95 backdrop-blur-md border border-brand-indigo/30 shadow-e2 text-xs">
                   <div className="w-6 h-6 rounded-full bg-brand-indigo-light text-brand-indigo flex items-center justify-center font-bold text-[11px]">
                     ⚡
                   </div>
                   <div className="text-left">
-                    <span className="font-bold text-neutral-ink dark:text-neutral-dark-text block">Live Campus Order Handover</span>
-                    <span className="text-[11px] text-neutral-secondary">KC Canteen → Boys’ Hostel Area (8 mins)</span>
+                    <span className="font-bold text-neutral-ink dark:text-neutral-dark-text block">Example order flow</span>
+                    <span className="text-[11px] text-neutral-secondary">Request, payment, and public handover</span>
                   </div>
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-beacon ml-1" />
                 </div>
@@ -209,13 +197,12 @@ export const Home: React.FC<HomeProps> = ({ onNavigate }) => {
               onMouseEnter={() => setIsDemoPaused(true)}
               onMouseLeave={() => setIsDemoPaused(false)}
             >
-              {/* Floating Live Courier Status Pill */}
+              {/* Example label */}
               <div className="float-hero-badge-2 absolute -top-3.5 -right-2 z-20 hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/95 dark:bg-slate-800/95 backdrop-blur-md border border-brand-teal/40 shadow-e2 text-xs">
                 <span className="w-2 h-2 rounded-full bg-brand-teal animate-beacon" />
                 <span className="font-bold text-neutral-ink dark:text-neutral-dark-text text-[11px]">
-                  🛵 Peer Courier Active
+                  Example only
                 </span>
-                <span className="text-[10px] text-brand-teal font-mono font-bold">₹30 Fee</span>
               </div>
 
               <div className="relative mx-auto max-w-sm rounded-panel bg-white dark:bg-neutral-dark-card border border-neutral-border dark:border-neutral-dark-border p-5 shadow-e3 space-y-4">
@@ -246,10 +233,10 @@ export const Home: React.FC<HomeProps> = ({ onNavigate }) => {
                   </span>
                 </div>
 
-                {/* Simulated Order Header */}
+                {/* Example request header */}
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-mono font-bold text-neutral-secondary">#ORD-1092</span>
+                    <span className="text-xs font-semibold text-neutral-secondary">Example request</span>
                     <StatusChip 
                       status={
                         demoStep === 0 ? 'open' :
@@ -268,18 +255,18 @@ export const Home: React.FC<HomeProps> = ({ onNavigate }) => {
                     <div className="flex justify-between items-start">
                       <div>
                         <h4 className="text-sm font-semibold text-neutral-ink dark:text-neutral-dark-text">
-                          A4 Ruled Notebook + Blue Pens
+                          Campus snack
                         </h4>
                         <p className="text-xs text-neutral-secondary dark:text-neutral-dark-secondary">
-                          Bits & Bytes Stationery • Qty: 2
+                          Example item • Qty: 1
                         </p>
                       </div>
-                      <span className="text-sm font-bold font-mono text-neutral-ink dark:text-neutral-dark-text">₹180</span>
+                      <span className="text-sm font-bold font-mono text-neutral-ink dark:text-neutral-dark-text">₹20</span>
                     </div>
 
                     <div className="pt-2 border-t border-neutral-border/60 dark:border-slate-700/60 flex items-center justify-between text-xs">
-                      <span className="text-neutral-secondary">Helper fee (Size S)</span>
-                      <span className="font-semibold text-brand-teal font-mono">+ ₹30</span>
+                      <span className="text-neutral-secondary">Customer-selected helper fee</span>
+                      <span className="font-semibold text-brand-teal font-mono">+ ₹20</span>
                     </div>
                   </div>
                 )}
@@ -288,12 +275,12 @@ export const Home: React.FC<HomeProps> = ({ onNavigate }) => {
                   <div className="p-3.5 rounded-card bg-brand-teal-light/50 dark:bg-brand-teal/15 border border-brand-teal/20 space-y-2 animate-fade-in">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-semibold text-brand-teal-dark dark:text-emerald-300">
-                        Peer Accepted Your Request
+                        A verified helper accepted
                       </span>
                       <VerifiedBadge size="sm" showText={false} />
                     </div>
                     <p className="text-xs text-brand-teal-dark dark:text-emerald-200">
-                      <strong>Priya K.</strong> (Hostel Block C) has locked this request and is walking to Bits & Bytes Stationery.
+                      A verified student helper has accepted the request. The app opens a private order chat.
                     </p>
                   </div>
                 )}
@@ -302,18 +289,18 @@ export const Home: React.FC<HomeProps> = ({ onNavigate }) => {
                   <div className="space-y-2 pt-1 text-xs animate-fade-in">
                     <div className="p-2.5 rounded-xl rounded-tl-sm bg-brand-teal-light/50 dark:bg-brand-teal/15 text-brand-teal-dark dark:text-emerald-300 border border-brand-teal/20">
                       <div className="flex items-center justify-between font-semibold text-[11px] mb-0.5">
-                        <span>Priya K. (Helper)</span>
+                        <span>Helper</span>
                         <VerifiedBadge size="sm" showText={false} />
                       </div>
-                      <p>Got the Classmate notebook! Scan shop standee below:</p>
+                      <p>Prices approved. Check the recipient and amount before paying.</p>
                     </div>
                     <div className="p-2.5 rounded-card bg-white dark:bg-slate-800 border border-neutral-border dark:border-slate-700 flex items-center gap-3">
                       <div className="w-10 h-10 rounded-lg bg-neutral-surface-alt flex items-center justify-center text-brand-indigo">
                         <QrCode className="w-6 h-6" />
                       </div>
                       <div>
-                        <span className="text-[11px] font-bold text-neutral-ink dark:text-neutral-dark-text block">Bits & Bytes UPI Standee</span>
-                        <span className="text-[10px] text-neutral-secondary">Pay ₹180 direct to shop</span>
+                        <span className="text-[11px] font-bold text-neutral-ink dark:text-neutral-dark-text block">Helper's saved UPI QR</span>
+                        <span className="text-[10px] text-neutral-secondary">Example total: ₹20 items + ₹20 fee = ₹40</span>
                       </div>
                     </div>
                   </div>
@@ -654,7 +641,7 @@ export const Home: React.FC<HomeProps> = ({ onNavigate }) => {
           <div className="mt-10 p-4 rounded-card bg-semantic-danger-tint/50 dark:bg-semantic-danger/10 border border-semantic-danger/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
             <div className="flex items-center gap-2 text-semantic-danger dark:text-semantic-danger-dark font-medium">
               <ShieldCheck className="w-4 h-4 shrink-0" />
-              <span>Alcohol, tobacco, vapes, prescription drugs, and packages &gt;5kg are strictly prohibited.</span>
+              <span>Alcohol, tobacco, vapes, prescription drugs, and non-vegetarian items are prohibited. The pilot payment total is capped at ₹50.</span>
             </div>
             <button
               onClick={() => onNavigate('/prohibited-items')}
@@ -679,7 +666,7 @@ export const Home: React.FC<HomeProps> = ({ onNavigate }) => {
                 Nothing hidden.
               </h2>
               <p className="text-sm sm:text-base text-neutral-secondary dark:text-neutral-dark-secondary leading-relaxed">
-                You never pay random service surcharges or inflated prices. Every order shows the exact split before the helper purchases anything.
+                Review the actual item prices and selected helper fee before payment. Need It does not collect the payment or add a platform fee.
               </p>
 
               <div className="space-y-3 pt-2">
@@ -697,7 +684,7 @@ export const Home: React.FC<HomeProps> = ({ onNavigate }) => {
                     <CheckCircle2 className="w-3.5 h-3.5" />
                   </div>
                   <p className="text-xs sm:text-sm text-neutral-body dark:text-neutral-dark-text">
-                    <strong>Helper fee (₹20–₹50):</strong> Suggested based on walking distance and package size (S/M/L).
+                    <strong>Helper fee (₹20–₹50):</strong> The customer chooses a whole-rupee amount before payment. Need It does not calculate the fee from distance or package size.
                   </p>
                 </div>
 
@@ -716,7 +703,7 @@ export const Home: React.FC<HomeProps> = ({ onNavigate }) => {
                   onClick={() => onNavigate('/pricing')}
                   className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-indigo dark:text-brand-indigo-darkmode hover:underline"
                 >
-                  <span>Read how fees are calculated</span>
+                  <span>Read the fee limits and payment flow</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
@@ -724,7 +711,7 @@ export const Home: React.FC<HomeProps> = ({ onNavigate }) => {
 
             {/* Split receipt visual card (Section 10.3: Split bars slide into place, total counts up 800ms) */}
             <div className="lg:col-span-6">
-              <SplitPricingCalculator initialItemCost={105} initialHelperFee={25} allowCustomization={true} />
+              <SplitPricingCalculator initialItemCost={20} initialHelperFee={20} allowCustomization={true} />
             </div>
           </div>
         </div>

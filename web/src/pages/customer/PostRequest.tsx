@@ -40,28 +40,14 @@ export const PostRequest: React.FC<PostRequestProps> = ({
   ]);
   const [prohibitedError, setProhibitedError] = useState<string | null>(null);
 
-  const [category, setCategory] = useState<string>('Stationery');
   const [neededByTime, setNeededByTime] = useState(() => campusDateTimeInputAfter(4));
   const [isUrgent, setIsUrgent] = useState(false);
   const [postError, setPostError] = useState('');
   const [isPosting, setIsPosting] = useState(false);
 
-  const [alternativesAllowed, setAlternativesAllowed] = useState(true);
-  const [brandNotes, setBrandNotes] = useState('Any reputable brand is fine if Classmate is out of stock');
+  const [brandNotes, setBrandNotes] = useState('');
 
   const [pickupPoint, setPickupPoint] = useState(campusPickupPoints[2].name);
-
-  // Suggested Fee (Pilot range ₹20 - ₹50)
-  const suggestedFee = 20;
-  const sizeTag: 'S' | 'M' | 'L' = items.length > 2 ? 'M' : 'S';
-
-  const categories = [
-    'Food',
-    'Snacks',
-    'Personal care',
-    'Stationery',
-    'Academic supplies'
-  ];
 
   const nonVegKeywords = [
     'chicken', 'meat', 'mutton', 'fish', 'egg', 'eggs', 'non veg', 'nonveg',
@@ -133,6 +119,20 @@ export const PostRequest: React.FC<PostRequestProps> = ({
       setPostError(contentError);
       return;
     }
+    const orderItems = items.filter((item) => item.name.trim().length > 0);
+    if (
+      orderItems.length === 0 ||
+      orderItems.some((item) =>
+        !Number.isInteger(Number(item.expectedPrice)) ||
+        Number(item.expectedPrice) <= 0 ||
+        !Number.isInteger(Number(item.quantity)) ||
+        Number(item.quantity) < 1 ||
+        Number(item.quantity) > 10
+      )
+    ) {
+      setPostError('Add at least one item and enter a positive whole-rupee price and quantity for each item.');
+      return;
+    }
     let neededByAt: string;
     try {
       neededByAt = campusInputToIso(neededByTime);
@@ -147,38 +147,34 @@ export const PostRequest: React.FC<PostRequestProps> = ({
     setPostError('');
     setIsPosting(true);
     try {
-    const validItems = items.filter((it) => it.name.trim().length > 0);
-    const orderItems = validItems.length > 0 ? validItems : items;
-
     const calculatedItemCost = orderItems.reduce(
-      (sum, it) => sum + (Number(it.expectedPrice) || 40) * (Number(it.quantity) || 1),
+      (sum, it) => sum + Number(it.expectedPrice) * Number(it.quantity),
       0
     );
 
     const createdOrder = await addOrder({
       customerName: currentUser.name,
-      customerAlias: currentUser.alias || 'Student Requester',
-      customerHostel: currentUser.hostel || 'Hostel Block A',
+      customerAlias: currentUser.alias || 'Customer',
+      customerHostel: currentUser.hostel,
       pickupPoint,
       items: orderItems.map((it, idx) => ({
         id: `item-${Date.now()}-${idx}`,
-        name: it.name.trim() || 'Campus essentials',
-        quantity: Number(it.quantity) || 1,
-        expectedPrice: Number(it.expectedPrice) || 40,
-        actualPrice: Number(it.expectedPrice) || 40,
+        name: it.name.trim(),
+        quantity: Number(it.quantity),
+        expectedPrice: Number(it.expectedPrice),
+        actualPrice: undefined,
         notes: it.notes || brandNotes,
-        category: category,
+        category: 'Uncategorized',
         status: 'pending',
       })),
-      category: category as any,
-      sizeTag,
+      category: 'Uncategorized',
       neededBy: formatCampusDateTime(neededByAt),
       neededByAt,
       isUrgent,
       isWaitingLong: false,
-      helperFee: suggestedFee,
+      helperFee: 0,
       itemCost: calculatedItemCost,
-      totalCost: calculatedItemCost + suggestedFee,
+      totalCost: calculatedItemCost,
       status: 'open',
     });
 
@@ -192,22 +188,22 @@ export const PostRequest: React.FC<PostRequestProps> = ({
 
   return (
     <div className="w-full max-w-2xl mx-auto px-4 sm:px-6 py-8 space-y-6">
-      {/* Stepper Progress Bar (6 Steps) */}
+      {/* Stepper Progress Bar */}
       <div className="space-y-2">
         <div className="flex justify-between items-center text-xs font-semibold">
           <span className="text-neutral-secondary">
-            Step {currentStep} of 6: {
-              ['Add items', 'Category', 'Time window', 'Preferences', 'Pickup point', 'Review & fee'][currentStep - 1]
+            Step {currentStep} of 5: {
+              ['Add items', 'Time window', 'Item notes', 'Pickup point', 'Review & post'][currentStep - 1]
             }
           </span>
           <span className="text-brand-indigo dark:text-brand-indigo-darkmode font-mono">
-            {Math.round((currentStep / 6) * 100)}%
+            {Math.round((currentStep / 5) * 100)}%
           </span>
         </div>
         <div className="h-2 w-full bg-neutral-surface-alt dark:bg-slate-800 rounded-full overflow-hidden">
           <div
             className="h-full bg-brand-indigo transition-all duration-300"
-            style={{ width: `${(currentStep / 6) * 100}%` }}
+            style={{ width: `${(currentStep / 5) * 100}%` }}
           />
         </div>
       </div>
@@ -288,6 +284,9 @@ export const PostRequest: React.FC<PostRequestProps> = ({
                       </label>
                       <input
                         type="number"
+                        min={1}
+                        step={1}
+                        required
                         value={item.expectedPrice}
                         onChange={(e) => handleItemChange(idx, 'expectedPrice', e.target.value)}
                         className="w-full h-11 px-3 rounded-input bg-white dark:bg-slate-800 border border-neutral-border dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-indigo"
@@ -321,39 +320,8 @@ export const PostRequest: React.FC<PostRequestProps> = ({
           </div>
         )}
 
-        {/* STEP 2: Category */}
+        {/* STEP 2: Time & Urgent Flag */}
         {currentStep === 2 && (
-          <div className="space-y-4">
-            <div>
-              <h2 className="font-heading font-bold text-xl text-neutral-ink dark:text-neutral-dark-text">
-                Pick Main Category
-              </h2>
-              <p className="text-xs text-neutral-secondary">
-                Helps helpers browsing the campus feed group their shopping stops.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {categories.map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setCategory(cat)}
-                  className={`p-4 rounded-card border text-left transition-all ${
-                    category === cat
-                      ? 'border-brand-indigo bg-brand-indigo-light/30 dark:bg-brand-indigo/15 text-brand-indigo dark:text-brand-indigo-darkmode font-bold shadow-sm'
-                      : 'border-neutral-border dark:border-slate-700 text-neutral-body dark:text-slate-300 hover:bg-neutral-surface-alt'
-                  }`}
-                >
-                  <span className="text-sm block">{cat}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* STEP 3: Time & Urgent Flag */}
-        {currentStep === 3 && (
           <div className="space-y-5">
             <div>
               <h2 className="font-heading font-bold text-xl text-neutral-ink dark:text-neutral-dark-text">
@@ -404,54 +372,21 @@ export const PostRequest: React.FC<PostRequestProps> = ({
           </div>
         )}
 
-        {/* STEP 4: Preferences */}
-        {currentStep === 4 && (
+        {/* STEP 3: Item notes */}
+        {currentStep === 3 && (
           <div className="space-y-4">
             <div>
               <h2 className="font-heading font-bold text-xl text-neutral-ink dark:text-neutral-dark-text">
-                Substitution & Budget Preferences
+                Item notes and budget
               </h2>
               <p className="text-xs text-neutral-secondary">
-                Guide your helper if the exact brand or size is out of stock.
+                Add brand or size details for the helper. Any replacement still needs your approval.
               </p>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-neutral-ink dark:text-neutral-dark-text mb-1">
-                Are alternatives allowed?
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setAlternativesAllowed(true)}
-                  className={`py-2 text-xs font-semibold rounded-lg border transition-colors ${
-                    alternativesAllowed
-                      ? 'bg-brand-indigo text-white border-brand-indigo'
-                      : 'border-neutral-border text-neutral-secondary'
-                  }`}
-                >
-                  Yes, with photo approval
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAlternativesAllowed(false)}
-                  className={`py-2 text-xs font-semibold rounded-lg border transition-colors ${
-                    !alternativesAllowed
-                      ? 'bg-brand-indigo text-white border-brand-indigo'
-                      : 'border-neutral-border text-neutral-secondary'
-                  }`}
-                >
-                  No, exact items only
-                </button>
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-neutral-ink dark:text-neutral-dark-text mb-1">
-                Maximum Budget Limit (₹)
-              </label>
               <span className="text-[11px] text-neutral-secondary mt-1 block">
-                Demo payments are capped at ₹50 total, including the helper fee. Need It blocks any higher payment.
+                Approved item cost plus the helper fee selected before payment cannot exceed ₹50.
               </span>
             </div>
 
@@ -472,8 +407,8 @@ export const PostRequest: React.FC<PostRequestProps> = ({
           </div>
         )}
 
-        {/* STEP 5: Pickup Point */}
-        {currentStep === 5 && (
+        {/* STEP 4: Pickup Point */}
+        {currentStep === 4 && (
           <div className="space-y-4">
             <div>
               <h2 className="font-heading font-bold text-xl text-neutral-ink dark:text-neutral-dark-text">
@@ -504,8 +439,8 @@ export const PostRequest: React.FC<PostRequestProps> = ({
           </div>
         )}
 
-        {/* STEP 6: Review & Suggested Fee */}
-        {currentStep === 6 && (
+        {/* STEP 5: Review */}
+        {currentStep === 5 && (
           <div className="space-y-5">
             <div>
               <h2 className="font-heading font-bold text-xl text-neutral-ink dark:text-neutral-dark-text">
@@ -524,7 +459,7 @@ export const PostRequest: React.FC<PostRequestProps> = ({
                     {items.map((it) => `${it.quantity}x ${it.name || 'Unnamed item'}`).join(', ')}
                   </span>
                   <span className="text-neutral-secondary">
-                    Category: {category} • Size: <strong className="font-mono">{sizeTag}</strong>
+                    Item cost is an estimate; the helper fee is chosen before payment.
                   </span>
                 </div>
                 <span className="text-brand-indigo dark:text-brand-indigo-darkmode font-bold">
@@ -546,21 +481,19 @@ export const PostRequest: React.FC<PostRequestProps> = ({
               </div>
             </div>
 
-            {/* Helper fee minimum leaves room under the ₹50 total demo limit. */}
             <div className="p-4 rounded-card bg-brand-teal-light/40 dark:bg-brand-teal/10 border border-brand-teal/20 flex items-center justify-between">
               <div>
                 <span className="text-xs font-bold text-brand-teal uppercase tracking-wider block">
-                  Suggested Helper Fee
+                  Helper fee
                 </span>
                 <span className="text-xs text-neutral-secondary">
-                  Minimum demo fee; total payment is capped at ₹50
+                  You choose ₹20–₹50 before payment; total cap is ₹50
                 </span>
               </div>
               <div className="text-right">
-                <span className="font-heading font-extrabold text-2xl font-mono text-brand-teal block">
-                  ₹{suggestedFee}
+                <span className="font-heading font-extrabold text-lg text-brand-teal block">
+                  Set at payment
                 </span>
-                <span className="text-[10px] text-neutral-placeholder">Paid upon handover</span>
               </div>
             </div>
 
@@ -597,7 +530,7 @@ export const PostRequest: React.FC<PostRequestProps> = ({
             <div />
           )}
 
-          {currentStep < 6 ? (
+          {currentStep < 5 ? (
             <button
               type="button"
               disabled={!!prohibitedError || (currentStep === 1 && items[0].name.trim() === '')}

@@ -59,10 +59,10 @@ export const OrderHistory: React.FC<OrderHistoryProps> = ({ onNavigate }) => {
 
                 <div className="text-right">
                   <span className="font-mono font-bold text-sm text-neutral-ink dark:text-neutral-dark-text block">
-                    ₹{order.totalCost}
+                    ₹{order.itemCost}
                   </span>
                   <span className="text-[11px] text-neutral-secondary">
-                    Helper: {order.helperName || 'None'}
+                    Items subtotal{order.helperName ? ` · Helper: ${order.helperName}` : ''}
                   </span>
                 </div>
               </div>

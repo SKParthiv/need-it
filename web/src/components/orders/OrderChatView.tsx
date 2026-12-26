@@ -139,10 +139,12 @@ export const OrderChatView: React.FC<OrderChatViewProps> = ({
     helper_qr_url?: string;
     customer_confirmed?: boolean;
     helper_confirmed?: boolean;
+    maximum_total?: number;
   }>({ status: 'none', provider: 'manual' });
   const [paymentQrUrl, setPaymentQrUrl] = useState<string | null>(null);
   const [isPaying, setIsPaying] = useState(false);
   const [isConfirmingPayment, setIsConfirmingPayment] = useState(false);
+  const [selectedHelperFee, setSelectedHelperFee] = useState(20);
   const [paymentError, setPaymentError] = useState('');
   const [deadlineError, setDeadlineError] = useState('');
   const [isRespondingDeadline, setIsRespondingDeadline] = useState(false);
@@ -176,6 +178,29 @@ export const OrderChatView: React.FC<OrderChatViewProps> = ({
     (m) => m.card && m.card.type === 'payment_card'
   )?.card;
   const isManualPayment = paymentData.provider === 'manual';
+
+  useEffect(() => {
+    if (!paymentCard) return;
+    const minimumFee = paymentCard.feeMin ?? 20;
+    const itemCost = paymentData.item_cost ?? paymentCard.itemCost;
+    const maximumFee = Math.min(
+      paymentCard.feeMax ?? 50,
+      (paymentData.maximum_total ?? paymentCard.maximumTotal ?? 50) - itemCost
+    );
+    if (maximumFee >= minimumFee) {
+      const suggestedFee = paymentCard.suggestedFee ?? minimumFee;
+      setSelectedHelperFee(Math.min(maximumFee, Math.max(minimumFee, suggestedFee)));
+    }
+  }, [
+    paymentCard?.orderId,
+    paymentCard?.itemCost,
+    paymentCard?.feeMin,
+    paymentCard?.feeMax,
+    paymentCard?.maximumTotal,
+    paymentCard?.suggestedFee,
+    paymentData.item_cost,
+    paymentData.maximum_total,
+  ]);
 
   useEffect(() => {
     scrollToBottom();
@@ -384,11 +409,12 @@ export const OrderChatView: React.FC<OrderChatViewProps> = ({
     setIsPaying(true);
     setPaymentError('');
     try {
-      const result = await payOrder(order.id, paymentCard?.suggestedFee ?? order.helperFee);
+      const result = await payOrder(order.id, selectedHelperFee);
       setPaymentData((prev) => ({
         ...prev,
         status: result.status,
         total: result.total,
+        helper_fee: result.total - paymentItemCost,
         provider: result.provider,
         can_pay: true,
         helper_qr_available: true,
@@ -485,11 +511,31 @@ export const OrderChatView: React.FC<OrderChatViewProps> = ({
     0
   );
 
-  const payableAmount =
-    paymentData.total ??
-    ((paymentData.item_cost ?? paymentCard?.itemCost ?? actGoodsTotal) +
-      (paymentData.helper_fee ?? paymentCard?.suggestedFee ?? order.helperFee));
-
+  const paymentItemCost = paymentData.item_cost ?? paymentCard?.itemCost ?? actGoodsTotal;
+  const minimumHelperFee = paymentCard?.feeMin ?? 20;
+  const maximumHelperFee = paymentCard?.feeMax ?? 50;
+  const maximumPaymentTotal = paymentCard?.maximumTotal ?? paymentData.maximum_total ?? 50;
+  const maximumSelectableFee = Math.min(
+    maximumHelperFee,
+    maximumPaymentTotal - paymentItemCost
+  );
+  const feeOptions = maximumSelectableFee >= minimumHelperFee
+    ? Array.from(
+        { length: maximumSelectableFee - minimumHelperFee + 1 },
+        (_, index) => minimumHelperFee + index
+      )
+    : [];
+  const selectedFeeIsValid =
+    selectedHelperFee >= minimumHelperFee &&
+    selectedHelperFee <= maximumSelectableFee;
+  const payableAmount = paymentData.total ??
+    (paymentData.status === 'none' && role === 'helper'
+      ? null
+      : paymentItemCost +
+        (paymentData.helper_fee ??
+          (paymentData.status === 'none'
+            ? selectedHelperFee
+            : paymentCard?.suggestedFee ?? order.helperFee)));
   const finalTotal = payableAmount;
 
   const isReadOnly = order.status === 'completed' || order.status === 'cancelled';
@@ -945,27 +991,51 @@ export const OrderChatView: React.FC<OrderChatViewProps> = ({
                 </span>
               </div>
               <div className="flex justify-between items-center text-xs text-brand-teal">
-                <span>Helper Delivery Fee</span>
-                <span className="font-mono font-semibold">
-                  ₹{paymentData.helper_fee ?? order.helperFee}
-                </span>
+                <span>Helper fee</span>
+                {paymentData.status === 'none' && role === 'customer' ? (
+                  <label className="flex items-center gap-2 font-semibold">
+                    <span className="sr-only">Choose your helper fee</span>
+                    <select
+                      value={selectedHelperFee}
+                      onChange={(event) => setSelectedHelperFee(Number(event.target.value))}
+                      disabled={feeOptions.length === 0 || isPaying}
+                      className="h-9 px-2 rounded-input bg-white dark:bg-slate-800 border border-neutral-border dark:border-slate-700 text-sm text-neutral-ink dark:text-neutral-dark-text"
+                    >
+                      {feeOptions.map((fee) => (
+                        <option key={fee} value={fee}>₹{fee}</option>
+                      ))}
+                    </select>
+                  </label>
+                ) : paymentData.helper_fee != null ? (
+                  <span className="font-mono font-semibold">₹{paymentData.helper_fee}</span>
+                ) : (
+                  <span className="text-right text-[11px] font-medium">
+                    Chosen by customer before payment
+                  </span>
+                )}
               </div>
               <div className="pt-2 border-t border-neutral-border/80 dark:border-slate-700 flex justify-between items-center">
                 <span className="font-bold text-xs text-neutral-ink dark:text-neutral-dark-text">
                   Total Payable Amount
                 </span>
                 <span className="font-mono font-extrabold text-lg sm:text-xl text-brand-teal-dark dark:text-emerald-300">
-                  ₹{finalTotal}
+                  {finalTotal == null ? 'Set at payment' : `₹${finalTotal}`}
                 </span>
               </div>
             </div>
+
+            {paymentData.status === 'none' && role === 'customer' && (
+              <p className="text-xs text-neutral-secondary">
+                Choose ₹{minimumHelperFee}–₹{maximumHelperFee}. Items plus fee cannot exceed ₹{maximumPaymentTotal}.
+              </p>
+            )}
 
             {(paymentData.status === 'pending' || paymentData.status === 'held') && role === 'customer' && (
               <div className="flex flex-col items-center gap-3 p-4 rounded-card bg-neutral-surface-alt dark:bg-slate-800 border border-neutral-border dark:border-slate-700">
                 {paymentQrUrl ? (
                   <img
                     src={paymentQrUrl}
-                    alt={`Helper's UPI payment QR for ₹${finalTotal}`}
+                    alt={`Helper's UPI payment QR for ₹${finalTotal ?? 0}`}
                     className="w-48 h-48 object-contain rounded-lg bg-white p-2"
                   />
                 ) : (
@@ -977,14 +1047,16 @@ export const OrderChatView: React.FC<OrderChatViewProps> = ({
               </div>
             )}
 
-            {paymentData.status === 'none' && paymentData.can_pay === false && (
+            {paymentData.status === 'none' && (paymentData.can_pay === false || !selectedFeeIsValid) && (
               <div className="p-3 text-center text-xs text-amber-900 bg-amber-50 rounded-card border border-amber-200">
-                Payment is unavailable. The helper must have approved collateral and an uploaded QR, and the total must fit the ₹50 demo limit.
+                {maximumSelectableFee < minimumHelperFee
+                  ? `The item total leaves less than the minimum ₹${minimumHelperFee} helper fee under the ₹${maximumPaymentTotal} cap.`
+                  : 'Payment is unavailable. The helper must have approved collateral and an uploaded QR, and the total must fit the cap.'}
               </div>
             )}
 
             {paymentError && (
-              <p className="text-xs text-semantic-danger font-medium text-center">{paymentError}</p>
+              <p role="alert" className="text-xs text-semantic-danger font-medium text-center">{paymentError}</p>
             )}
 
             {/* Confirmation State Actions (Server-driven) */}
@@ -995,7 +1067,7 @@ export const OrderChatView: React.FC<OrderChatViewProps> = ({
                   {paymentData.status === 'none' ? (
                     <button
                       onClick={handleCustomerPay}
-                      disabled={isPaying || !isManualPayment || paymentData.can_pay !== true}
+                      disabled={isPaying || !isManualPayment || paymentData.can_pay !== true || !selectedFeeIsValid}
                       className="w-full h-11 rounded-btn bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-sm disabled:opacity-50"
                     >
                       {isPaying ? (
@@ -1006,7 +1078,7 @@ export const OrderChatView: React.FC<OrderChatViewProps> = ({
                       ) : (
                         <>
                           <QrCode className="w-4 h-4" />
-                          <span>Prepare payment</span>
+                          <span>Prepare payment · ₹{payableAmount ?? 0}</span>
                         </>
                       )}
                     </button>

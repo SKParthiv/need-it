@@ -116,7 +116,7 @@ export const MyJobs: React.FC<MyJobsProps> = ({ onNavigate }) => {
 
                 <div className="text-right">
                   <span className="text-xs font-bold text-brand-teal font-mono block">
-                    Fee: ₹{job.helperFee}
+                    Fee chosen by customer in order chat
                   </span>
                 </div>
               </div>

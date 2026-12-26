@@ -132,10 +132,10 @@ export const MyOrders: React.FC<MyOrdersProps> = ({ onNavigate }) => {
 
                 <div className="text-right shrink-0">
                   <span className="font-mono font-bold text-base text-neutral-ink dark:text-neutral-dark-text block">
-                    ₹{order.totalCost}
+                    ₹{order.itemCost}
                   </span>
                   <span className="text-[11px] text-brand-teal font-medium">
-                    Helper fee: ₹{order.helperFee}
+                    {order.status === 'open' ? 'Items estimate' : 'Items subtotal'}
                   </span>
                 </div>
               </div>

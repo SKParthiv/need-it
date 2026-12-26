@@ -122,12 +122,6 @@ export const RequestDetail: React.FC<RequestDetailProps> = ({
               <span className="font-mono text-xs font-bold text-neutral-placeholder">
                 #{order.id}
               </span>
-              <span className="text-xs font-semibold px-2 py-0.5 rounded bg-brand-teal-light text-brand-teal">
-                Category: {order.category}
-              </span>
-              <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-neutral-surface-alt dark:bg-slate-800 text-neutral-secondary">
-                Size {order.sizeTag}
-              </span>
               {order.isUrgent && <StatusChip status="urgent" size="sm" />}
             </div>
             <h1 className="font-heading font-extrabold text-xl sm:text-2xl text-neutral-ink dark:text-neutral-dark-text mt-1.5">
@@ -137,11 +131,12 @@ export const RequestDetail: React.FC<RequestDetailProps> = ({
 
           <div className="p-3 rounded-card bg-brand-teal-light/60 dark:bg-brand-teal/20 border border-brand-teal/30 text-right shrink-0">
             <span className="text-[10px] uppercase font-bold text-brand-teal block">
-              You Earn (Helper Fee)
+              Helper fee
             </span>
-            <span className="font-heading font-extrabold text-2xl font-mono text-brand-teal-dark dark:text-emerald-300">
-              ₹{order.helperFee}
+            <span className="font-heading font-extrabold text-sm text-brand-teal-dark dark:text-emerald-300">
+              Customer chooses at payment
             </span>
+            <span className="text-[10px] text-neutral-secondary block">₹20–₹50; total cap ₹50</span>
           </div>
         </div>
 
@@ -222,9 +217,9 @@ export const RequestDetail: React.FC<RequestDetailProps> = ({
       <div className="fixed bottom-0 inset-x-0 z-[200] p-4 bg-white/95 dark:bg-neutral-dark-card/95 backdrop-blur-md border-t border-neutral-border dark:border-neutral-dark-border shadow-e3">
         <div className="max-w-2xl mx-auto flex items-center justify-between gap-4">
           <div className="hidden xs:block">
-            <span className="text-[11px] text-neutral-secondary block">Helper Earnings</span>
-            <span className="font-heading font-extrabold text-xl font-mono text-brand-teal">
-              ₹{order.helperFee}
+            <span className="text-[11px] text-neutral-secondary block">Helper fee</span>
+            <span className="font-heading font-extrabold text-sm text-brand-teal">
+              Set at payment
             </span>
           </div>
 

@@ -23,12 +23,12 @@ export const BecomeAHelper: React.FC<BecomeAHelperProps> = ({ onNavigate }) => {
     {
       step: 1,
       title: 'Heading to the campus market?',
-      desc: 'Going to buy snacks, notebooks, or dinner outside? Open NEEDIT or broadcast your "Going out" time window.'
+      desc: 'Going to a store? Open NEEDIT and review real open requests. Saved availability windows stay private to your account.'
     },
     {
       step: 2,
       title: 'Pick requests along your route',
-      desc: 'Browse orders from students living in your hostel block or study library. Accept only what fits easily in your bag.'
+      desc: 'Browse open student requests. Accept only what fits your route and what you can safely carry.'
     },
     {
       step: 3,
@@ -37,8 +37,8 @@ export const BecomeAHelper: React.FC<BecomeAHelperProps> = ({ onNavigate }) => {
     },
     {
       step: 4,
-      title: 'Drop off & keep 100% of your fee',
-      desc: 'Meet at the hostel block lounge, verify the 4-digit code, and instantly receive your ₹20–₹50 helper fee via UPI.'
+      title: 'Drop off & receive direct payment',
+      desc: 'Meet at the selected public campus point and verify the 4-digit code. The customer sends the chosen ₹20–₹50 helper fee directly by UPI before purchase; total payment cannot exceed ₹50.'
     }
   ];
 
@@ -166,10 +166,10 @@ export const BecomeAHelper: React.FC<BecomeAHelperProps> = ({ onNavigate }) => {
               <span>Helper Availability Scheduler</span>
             </div>
             <h3 className="font-heading font-bold text-xl text-neutral-ink dark:text-neutral-dark-text">
-              Broadcast "I'm going out"
+              Save a private going-out window
             </h3>
             <p className="text-xs sm:text-sm text-neutral-secondary leading-relaxed">
-              Heading out this evening? Use presets like <em>"Today evening"</em> or <em>"Weekend morning"</em> in <code className="font-mono text-xs bg-neutral-surface-alt px-1 py-0.5 rounded">/app/helper/availability</code> so peers in your hostel block know to queue their requests for your trip.
+              Save a custom date and time in <code className="font-mono text-xs bg-neutral-surface-alt px-1 py-0.5 rounded">/app/helper/availability</code> for your own reference. Other students cannot see these entries or receive alerts from them.
             </p>
           </div>
 

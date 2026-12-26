@@ -117,7 +117,7 @@ below ₹100, new order acceptance/payment is frozen until an approved top-up.
 | Method | Path | Body |
 | --- | --- | --- |
 | GET | `availability/` | my windows |
-| POST | `availability/add/` | `{date:"YYYY-MM-DD", startTime, endTime}` |
+| POST | `availability/add/` | `{date:"YYYY-MM-DD", timeWindow:"6:30 PM–8:30 PM"}` |
 | DELETE | `availability/<id>/` | owner only |
 
 ## Reports

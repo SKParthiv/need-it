@@ -27,7 +27,7 @@ export const Pricing: React.FC<PricingProps> = ({ onNavigate }) => {
             Fair, Transparent Pricing
           </h1>
           <p className="text-sm sm:text-base text-neutral-secondary dark:text-neutral-dark-secondary">
-            No markups, no hidden commissions, and no surge multipliers. You pay exact store retail plus a modest peer fee.
+            No surge multipliers. You pay the approved item cost plus a helper fee you choose before payment.
           </p>
         </div>
 
@@ -72,57 +72,57 @@ export const Pricing: React.FC<PricingProps> = ({ onNavigate }) => {
               Exact Total Cost
             </div>
             <p className="text-xs text-neutral-secondary mt-2">
-              Both components are agreed upon before your helper makes the purchase at the counter.
+              The customer chooses a whole-rupee helper fee from ₹20–₹50. Item cost plus fee cannot exceed the ₹50 pilot payment cap.
             </p>
           </div>
         </div>
 
-        {/* 2. Fee Explainer: Base + Effort/Distance */}
+        {/* 2. Fee selection and pilot payment limit */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
           <div className="space-y-4">
             <span className="text-xs font-bold text-brand-indigo dark:text-brand-indigo-darkmode uppercase tracking-wider">
               Pilot Structure
             </span>
             <h2 className="font-heading font-bold text-2xl sm:text-3xl text-neutral-ink dark:text-neutral-dark-text">
-              How the helper fee is determined
+              Choose the helper fee
             </h2>
             <p className="text-sm text-neutral-secondary dark:text-neutral-dark-secondary leading-relaxed">
-              During our campus pilot, the system suggests a fair fee range between ₹20 and ₹50 based on three transparent parameters:
+              The customer selects a whole-rupee helper fee from ₹20 to ₹50 when preparing payment. Need It does not calculate the fee from distance, package size, or time.
             </p>
 
             <div className="space-y-3 pt-2">
               <div className="p-3.5 rounded-card bg-white dark:bg-neutral-dark-card border border-neutral-border dark:border-slate-800 flex items-start gap-3">
                 <div className="w-8 h-8 rounded-lg bg-brand-indigo-light text-brand-indigo flex items-center justify-center font-bold text-sm shrink-0">
-                  ₹20
+                  ₹20–₹50
                 </div>
                 <div>
-                  <h4 className="text-sm font-semibold text-neutral-ink dark:text-neutral-dark-text">Base Flat Effort</h4>
+                  <h4 className="text-sm font-semibold text-neutral-ink dark:text-neutral-dark-text">Customer-selected fee</h4>
                   <p className="text-xs text-neutral-secondary">
-                    Compensates the student for stepping out, finding the shelf, and queueing at the checkout counter.
+                    The selected fee goes directly to the helper. Need It takes 0% commission on direct UPI payments.
                   </p>
                 </div>
               </div>
 
               <div className="p-3.5 rounded-card bg-white dark:bg-neutral-dark-card border border-neutral-border dark:border-slate-800 flex items-start gap-3">
                 <div className="w-8 h-8 rounded-lg bg-brand-teal-light text-brand-teal flex items-center justify-center font-bold text-sm shrink-0">
-                  +₹10-15
+                  ₹50 max
                 </div>
                 <div>
-                  <h4 className="text-sm font-semibold text-neutral-ink dark:text-neutral-dark-text">Walking Distance Tier</h4>
+                  <h4 className="text-sm font-semibold text-neutral-ink dark:text-neutral-dark-text">Total payment cap</h4>
                   <p className="text-xs text-neutral-secondary">
-                    Closer shops near gate (₹0 extra); further commercial streets across highway (+₹10–15).
+                    Approved item cost plus helper fee must stay at or below ₹50. The fee choices depend on the remaining amount.
                   </p>
                 </div>
               </div>
 
               <div className="p-3.5 rounded-card bg-white dark:bg-neutral-dark-card border border-neutral-border dark:border-slate-800 flex items-start gap-3">
                 <div className="w-8 h-8 rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center font-bold text-sm shrink-0">
-                  +₹10-15
+                  ₹30 max
                 </div>
                 <div>
-                  <h4 className="text-sm font-semibold text-neutral-ink dark:text-neutral-dark-text">Package Bulk & Weight (S/M/L)</h4>
+                  <h4 className="text-sm font-semibold text-neutral-ink dark:text-neutral-dark-text">Room for item cost</h4>
                   <p className="text-xs text-neutral-secondary">
-                    Light envelopes/pens (S) vs heavier beverages/multiple 2kg groceries (M or L).
+                    Example only: with a ₹20 fee, approved items can total up to ₹30. Higher fees leave less room for items.
                   </p>
                 </div>
               </div>
@@ -131,7 +131,7 @@ export const Pricing: React.FC<PricingProps> = ({ onNavigate }) => {
 
           {/* Worked Example: Section 10.3 Animated Split Pricing Calculator */}
           <div className="space-y-2">
-            <SplitPricingCalculator initialItemCost={160} initialHelperFee={25} allowCustomization={true} />
+            <SplitPricingCalculator initialItemCost={20} initialHelperFee={20} allowCustomization={true} />
           </div>
         </div>
 
@@ -146,7 +146,7 @@ export const Pricing: React.FC<PricingProps> = ({ onNavigate }) => {
               <strong>1. No purchase without price approval:</strong> If a store price changes unexpectedly, the helper is prohibited from purchasing until you tap "Approve" in chat.
             </div>
             <div className="p-4 rounded-card bg-white/80 dark:bg-slate-900/60 border border-emerald-200/60 dark:border-emerald-900/50 space-y-1">
-              <strong>2. Pay ₹0 for unbought items:</strong> If an item cannot be found or the order is cancelled before purchase, you pay absolutely zero rupees.
+              <strong>2. Direct-transfer limits:</strong> Need It does not collect or reverse UPI payments. If you already sent money before an item issue or cancellation, any refund must be handled directly.
             </div>
           </div>
         </div>

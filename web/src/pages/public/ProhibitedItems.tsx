@@ -25,10 +25,10 @@ export const ProhibitedItems: React.FC<ProhibitedItemsProps> = ({ onNavigate }) 
             <span>Strict Campus Policy</span>
           </div>
           <h1 className="font-heading font-extrabold text-3xl sm:text-5xl text-neutral-ink dark:text-neutral-dark-text tracking-tight">
-            Prohibited Items & Limitations
+            Prohibited Items & Payment Limit
           </h1>
           <p className="text-sm sm:text-base text-neutral-secondary dark:text-neutral-dark-secondary">
-            To keep student helpers and the university community safe, certain items are strictly banned from NEEDIT.
+            Prohibited item rules apply to names, notes, and replacement requests. Payment limits apply to the approved total.
           </p>
         </div>
 
@@ -42,7 +42,7 @@ export const ProhibitedItems: React.FC<ProhibitedItemsProps> = ({ onNavigate }) 
               Strict Campus Rule: 100% Non-Vegetarian Items Banned
             </h3>
             <p className="text-xs sm:text-sm text-red-800 dark:text-red-300 leading-relaxed">
-              All non-vegetarian food items (chicken, mutton, meat, seafood, fish, eggs, non-veg rolls, etc.) are strictly prohibited from being requested, transported, or delivered on SASTRA campus premises. Zero tolerance policy enforced.
+              Non-vegetarian food items are prohibited from being requested or delivered through NEEDIT.
             </p>
           </div>
         </div>
@@ -53,7 +53,7 @@ export const ProhibitedItems: React.FC<ProhibitedItemsProps> = ({ onNavigate }) 
             Why we enforce strict item boundaries
           </h2>
           <p className="text-xs sm:text-sm text-neutral-secondary dark:text-neutral-dark-secondary leading-relaxed">
-            NEEDIT is run on campus under college administration approval. All interactions are student-to-student. Prohibited item rules protect student helpers from legal liability, hostel disciplinary action, and physical hazard during transit.
+            NEEDIT checks requests against its prohibited-item rules. The app does not verify university policy or assess an item's physical weight.
           </p>
         </div>
 
@@ -90,17 +90,17 @@ export const ProhibitedItems: React.FC<ProhibitedItemsProps> = ({ onNavigate }) 
           </div>
         </div>
 
-        {/* 3. Weight & Price Limits */}
+        {/* 3. Pilot payment limit and carrying guidance */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="p-6 rounded-panel bg-neutral-surface-alt dark:bg-slate-900 border border-neutral-border dark:border-slate-800 space-y-3">
             <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-950 text-amber-600 flex items-center justify-center">
               <Scale className="w-5 h-5" />
             </div>
             <h3 className="font-heading font-bold text-base text-neutral-ink dark:text-neutral-dark-text">
-              Size & Weight Cap: 5 kg Maximum
+              No App-Enforced Weight Limit
             </h3>
             <p className="text-xs text-neutral-secondary dark:text-neutral-dark-secondary leading-relaxed">
-              Items must fit comfortably into a standard backpack or bicycle basket. Heavy construction tools, furniture, or oversized boxes cannot be accepted.
+              The app does not measure or enforce item weight. Only request items a student helper can safely carry.
             </p>
           </div>
 
@@ -109,10 +109,10 @@ export const ProhibitedItems: React.FC<ProhibitedItemsProps> = ({ onNavigate }) 
               <DollarSign className="w-5 h-5" />
             </div>
             <h3 className="font-heading font-bold text-base text-neutral-ink dark:text-neutral-dark-text">
-              Pilot Price Cap: ₹1,500 Maximum
+              ₹50 Maximum Payment Total
             </h3>
             <p className="text-xs text-neutral-secondary dark:text-neutral-dark-secondary leading-relaxed">
-              To minimize peer financial liability, high-value electronics (smartphones, laptops, luxury watches) are blocked during the campus pilot phase.
+              Approved item cost plus the customer-selected helper fee must not exceed ₹50. The fee is ₹20–₹50, so higher item costs leave less room for the fee.
             </p>
           </div>
         </div>
@@ -121,10 +121,10 @@ export const ProhibitedItems: React.FC<ProhibitedItemsProps> = ({ onNavigate }) 
         <div className="p-6 rounded-panel bg-white dark:bg-neutral-dark-card border border-neutral-border dark:border-neutral-dark-border space-y-4">
           <div className="flex items-center gap-2 text-semantic-warning font-heading font-bold text-base">
             <AlertTriangle className="w-5 h-5" />
-            <span>Inline Post Form Enforcement</span>
+            <span>Request Validation</span>
           </div>
           <p className="text-xs sm:text-sm text-neutral-secondary dark:text-neutral-dark-secondary leading-relaxed">
-            When typing into the "Add items" field in <code className="font-mono text-xs bg-neutral-surface-alt px-1.5 py-0.5 rounded">/app/post</code>, our real-time keyword filter blocks banned terms inline with an informative error message. Requests violating terms will fail validation. Repeated attempts to bypass filters result in immediate account suspension by the student club moderators.
+            The app checks item names and notes while you enter them. The server validates them again when posting and rejects prohibited terms; prohibited replacements are rejected too. A blocked request does not automatically suspend an account.
           </p>
 
           <div className="pt-2 border-t border-neutral-border dark:border-slate-800 flex justify-between items-center text-xs">

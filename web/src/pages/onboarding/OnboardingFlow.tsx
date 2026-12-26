@@ -1,11 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ShieldCheck,
   CheckCircle2,
-  Mail,
-  User,
-  MapPin,
-  Clock,
   ArrowRight,
   FileText,
   Briefcase,
@@ -13,6 +9,7 @@ import {
 } from 'lucide-react';
 import { UserRole } from '../../types';
 import { campusPickupPoints, prohibitedItemsList } from '../../data/mockData';
+import { useWebApp } from '../../context/WebAppContext';
 
 interface OnboardingFlowProps {
   step: 'verify' | 'profile-setup' | 'policy' | 'role';
@@ -25,13 +22,12 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   onNavigate,
   onSetRole
 }) => {
+  const { currentUser, updateProfile } = useWebApp();
   // Step 2: Profile setup state
-  const [name, setName] = useState('');
-  const [userType, setUserType] = useState<'hostel' | 'day_scholar'>('hostel');
-  const [hostelBlock, setHostelBlock] = useState('Hostel Block A');
-  const [pickupPoint, setPickupPoint] = useState('Boys’ Hostel Area');
-  const [contactPref, setContactPref] = useState('In-app chat only');
-  const [availPreset, setAvailPreset] = useState('Weekday evenings');
+  const [hostelBlock, setHostelBlock] = useState(currentUser.hostel);
+  const [pickupPoint, setPickupPoint] = useState(currentUser.pickupPoint);
+  const [profileError, setProfileError] = useState('');
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
 
   // Step 3: Policy state
   const [hasScrolledPolicy, setHasScrolledPolicy] = useState(false);
@@ -45,6 +41,27 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   };
 
   const currentStepNum = stepNumbers[step];
+
+  useEffect(() => {
+    setHostelBlock(currentUser.hostel);
+    setPickupPoint(currentUser.pickupPoint);
+  }, [currentUser.hostel, currentUser.pickupPoint]);
+
+  const saveProfile = async () => {
+    setProfileError('');
+    setIsSavingProfile(true);
+    try {
+      await updateProfile({
+        hostel_block: hostelBlock.trim(),
+        pickup_point: pickupPoint,
+      });
+      onNavigate('/app/policy');
+    } catch (error: any) {
+      setProfileError(error?.message || 'Could not save your profile. Check your connection and try again.');
+    } finally {
+      setIsSavingProfile(false);
+    }
+  };
 
   return (
     <div className="min-h-[85vh] py-10 px-4 sm:px-6 flex items-center justify-center">
@@ -104,53 +121,13 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
             <div className="space-y-4 text-sm">
               <div>
                 <label className="block text-xs font-semibold text-neutral-ink dark:text-neutral-dark-text mb-1">
-                  Full Student Name
-                </label>
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="w-full h-11 px-3 rounded-input bg-neutral-surface-alt dark:bg-slate-800 border border-neutral-border dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-indigo"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-neutral-ink dark:text-neutral-dark-text mb-1">
-                  Student Category
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setUserType('hostel')}
-                    className={`py-2 text-xs font-semibold rounded-lg border transition-colors ${
-                      userType === 'hostel'
-                        ? 'bg-brand-indigo text-white border-brand-indigo'
-                        : 'border-neutral-border dark:border-slate-700 text-neutral-body dark:text-slate-300'
-                    }`}
-                  >
-                    Hostel Resident
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setUserType('day_scholar')}
-                    className={`py-2 text-xs font-semibold rounded-lg border transition-colors ${
-                      userType === 'day_scholar'
-                        ? 'bg-brand-indigo text-white border-brand-indigo'
-                        : 'border-neutral-border dark:border-slate-700 text-neutral-body dark:text-slate-300'
-                    }`}
-                  >
-                    Day Scholar Commuter
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-neutral-ink dark:text-neutral-dark-text mb-1">
-                  Hostel Block or Department Building
+                  Hostel or day-scholar details
                 </label>
                 <input
                   type="text"
                   value={hostelBlock}
+                  required
+                  placeholder="Your hostel block or Day scholar"
                   onChange={(e) => setHostelBlock(e.target.value)}
                   className="w-full h-11 px-3 rounded-input bg-neutral-surface-alt dark:bg-slate-800 border border-neutral-border dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-indigo"
                 />
@@ -158,13 +135,18 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
 
               <div>
                 <label className="block text-xs font-semibold text-neutral-ink dark:text-neutral-dark-text mb-1">
-                  Default Public Campus Pickup Point
+                  Preferred public campus handover location
                 </label>
                 <select
                   value={pickupPoint}
+                  required
                   onChange={(e) => setPickupPoint(e.target.value)}
                   className="w-full h-11 px-3 rounded-input bg-neutral-surface-alt dark:bg-slate-800 border border-neutral-border dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-indigo"
                 >
+                  <option value="" disabled>Choose a campus location</option>
+                  {pickupPoint && !campusPickupPoints.some((point) => point.name === pickupPoint) && (
+                    <option value={pickupPoint}>{pickupPoint}</option>
+                  )}
                   {campusPickupPoints.map((p) => (
                     <option key={p.id} value={p.name}>
                       {p.name}
@@ -173,35 +155,16 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                 </select>
               </div>
 
-              {/* Helper Extra: Availability & Preferences */}
-              <div className="pt-2 border-t border-neutral-border dark:border-slate-800 space-y-2">
-                <span className="block text-xs font-semibold text-brand-teal uppercase tracking-wider">
-                  Helper Preferences (If delivering)
-                </span>
-                <div>
-                  <label className="block text-xs text-neutral-secondary mb-1">
-                    When are you usually stepping out to shops?
-                  </label>
-                  <select
-                    value={availPreset}
-                    onChange={(e) => setAvailPreset(e.target.value)}
-                    className="w-full h-10 px-3 rounded-input bg-neutral-surface-alt dark:bg-slate-800 border border-neutral-border dark:border-slate-700 text-xs"
-                  >
-                    <option>Weekday evenings (6 PM – 9 PM)</option>
-                    <option>Weekend afternoons (12 PM – 4 PM)</option>
-                    <option>Late night study breaks (10 PM – 12 AM)</option>
-                    <option>Morning lecture commutes (8 AM – 10 AM)</option>
-                  </select>
-                </div>
-              </div>
             </div>
 
+            {profileError && <p role="alert" className="text-sm text-semantic-danger">{profileError}</p>}
             <button
-              onClick={() => onNavigate('/app/policy')}
+              onClick={() => void saveProfile()}
+              disabled={isSavingProfile || !hostelBlock.trim() || !pickupPoint}
               className="w-full h-12 rounded-btn bg-brand-indigo hover:bg-brand-indigo-dark text-white font-medium text-sm transition-colors flex items-center justify-center gap-2"
             >
-              <span>Save & Continue</span>
-              <ArrowRight className="w-4 h-4" />
+              <span>{isSavingProfile ? 'Saving profile…' : 'Save & Continue'}</span>
+              {!isSavingProfile && <ArrowRight className="w-4 h-4" />}
             </button>
           </div>
         )}

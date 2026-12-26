@@ -34,6 +34,7 @@ export const CustomerHome: React.FC<CustomerHomeProps> = ({
   );
   const waitingLongOrder = orders.find((o) => o.isWaitingLong && o.status === 'open');
   const pastOrders = orders.filter((o) => o.status === 'completed' || o.status === 'cancelled');
+  const isProfileIncomplete = !currentUser.hostel.trim() || !currentUser.pickupPoint.trim();
 
   const firstName = currentUser.name.split(' ')[0] || 'Student';
 
@@ -46,9 +47,11 @@ export const CustomerHome: React.FC<CustomerHomeProps> = ({
             <h1 className="font-heading font-extrabold text-2xl sm:text-3xl">
               Hello, {firstName}!
             </h1>
-            <span className="px-2 py-0.5 rounded-full text-[11px] bg-white/20 font-semibold backdrop-blur-sm">
-              {currentUser.hostel || 'SASTRA University'}
-            </span>
+            {currentUser.hostel && (
+              <span className="px-2 py-0.5 rounded-full text-[11px] bg-white/20 font-semibold backdrop-blur-sm">
+                {currentUser.hostel}
+              </span>
+            )}
           </div>
           <p className="text-xs sm:text-sm text-brand-indigo-light opacity-90">
             Need something from local stores? Post a request for peers to deliver.
@@ -65,6 +68,18 @@ export const CustomerHome: React.FC<CustomerHomeProps> = ({
         </button>
       </div>
 
+      {isProfileIncomplete && (
+        <div role="status" className="p-4 rounded-card bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-amber-900 dark:text-amber-100">
+          <span>Add your hostel or day-scholar details and preferred handover location to your profile.</span>
+          <button
+            onClick={() => onNavigate('/app/profile')}
+            className="inline-flex items-center gap-1.5 font-semibold underline"
+          >
+            Complete profile <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* 2. Waiting-Long Alert Banner (if any) per spec 6.1 & 16 */}
       {waitingLongOrder && (
         <div className="p-4 rounded-card bg-semantic-warning-tint/70 dark:bg-semantic-warning/15 border border-semantic-warning/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs shadow-sm">
@@ -75,14 +90,14 @@ export const CustomerHome: React.FC<CustomerHomeProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-bold text-semantic-warning">
-                  Order #{waitingLongOrder.id} has been waiting 40+ minutes
+                  Order #{waitingLongOrder.id} has been open for 60 minutes
                 </span>
                 <span className="text-[10px] font-mono uppercase bg-white dark:bg-slate-800 px-1.5 py-0.5 rounded font-semibold text-amber-800 dark:text-amber-200">
                   Waiting long
                 </span>
               </div>
               <p className="text-neutral-secondary dark:text-slate-300 mt-0.5">
-                Helpers might be hesitant with current timing or fee. You can adjust the parameters to speed up acceptance.
+                This badge is informational. It does not change your delivery deadline or helper fee.
               </p>
             </div>
           </div>
@@ -92,7 +107,7 @@ export const CustomerHome: React.FC<CustomerHomeProps> = ({
               onClick={() => onNavigate(`/app/orders/${waitingLongOrder.id}`)}
               className="flex-1 sm:flex-initial h-9 px-3.5 rounded-btn bg-semantic-warning text-white font-medium text-xs hover:bg-amber-800 transition-colors"
             >
-              Edit Time / Raise Fee
+              View request
             </button>
           </div>
         </div>
@@ -136,10 +151,10 @@ export const CustomerHome: React.FC<CustomerHomeProps> = ({
 
               <div className="text-right">
                 <span className="font-mono font-extrabold text-base text-neutral-ink dark:text-neutral-dark-text block">
-                  ₹{activeOrder.totalCost}
+                  ₹{activeOrder.itemCost}
                 </span>
                 <span className="text-[11px] text-brand-teal font-medium">
-                  Fee: ₹{activeOrder.helperFee}
+                  Helper fee selected before payment
                 </span>
               </div>
             </div>
@@ -230,7 +245,7 @@ export const CustomerHome: React.FC<CustomerHomeProps> = ({
 
                 <div className="text-right shrink-0">
                   <span className="font-mono font-bold text-sm text-neutral-ink dark:text-neutral-dark-text block">
-                    ₹{order.totalCost}
+                    Items: ₹{order.itemCost}
                   </span>
                   <span className="text-[11px] text-brand-indigo font-medium">Details →</span>
                 </div>

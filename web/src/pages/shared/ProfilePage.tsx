@@ -72,6 +72,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           .join('')
           .slice(0, 2)
           .toUpperCase() || 'AS';
+  const isProfileIncomplete = !hostel.trim() || !pickupPoint.trim();
 
   return (
     <div className="w-full max-w-2xl mx-auto px-4 sm:px-6 py-8 space-y-6">
@@ -83,6 +84,12 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           Manage your verified college credentials and campus pickup locations.
         </p>
       </div>
+
+      {isProfileIncomplete && (
+        <div role="status" className="p-4 rounded-card bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-sm text-amber-900 dark:text-amber-100">
+          Complete your hostel or day-scholar details and choose a handover location so your profile reflects your preferences.
+        </div>
+      )}
 
       <div className="bg-white dark:bg-neutral-dark-card rounded-panel border border-neutral-border dark:border-neutral-dark-border p-6 sm:p-8 shadow-e2 space-y-6">
         {/* User Card Header */}
@@ -156,6 +163,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             <input
               type="text"
               value={hostel}
+              required
               onChange={(e) => setHostel(e.target.value)}
               className="w-full h-11 px-3 rounded-input bg-neutral-surface-alt dark:bg-slate-800 border border-neutral-border dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-indigo"
             />
@@ -167,9 +175,14 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             </label>
             <select
               value={pickupPoint}
+              required
               onChange={(e) => setPickupPoint(e.target.value)}
               className="w-full h-11 px-3 rounded-input bg-neutral-surface-alt dark:bg-slate-800 border border-neutral-border dark:border-slate-700 text-sm"
             >
+              <option value="" disabled>Choose a campus location</option>
+              {pickupPoint && !campusPickupPoints.some((point) => point.name === pickupPoint) && (
+                <option value={pickupPoint}>{pickupPoint}</option>
+              )}
               {campusPickupPoints.map((p) => (
                 <option key={p.id} value={p.name}>
                   {p.name}

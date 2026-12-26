@@ -8,8 +8,8 @@ interface SplitPricingCalculatorProps {
 }
 
 export const SplitPricingCalculator: React.FC<SplitPricingCalculatorProps> = ({
-  initialItemCost = 105,
-  initialHelperFee = 25,
+  initialItemCost = 20,
+  initialHelperFee = 20,
   allowCustomization = true,
 }) => {
   const [itemCost, setItemCost] = useState(initialItemCost);
@@ -17,10 +17,10 @@ export const SplitPricingCalculator: React.FC<SplitPricingCalculatorProps> = ({
   const [displayedTotal, setDisplayedTotal] = useState(0);
 
   const presets = [
-    { label: 'Chai & Samosa', item: 40, fee: 20 },
-    { label: 'Classmate Notebook', item: 105, fee: 25 },
-    { label: 'Hostel Dinner Roll', item: 160, fee: 30 },
-    { label: 'OTC Paracetamol & Band-Aid', item: 210, fee: 35 },
+    { label: '₹20 items + ₹20 fee', item: 20, fee: 20 },
+    { label: '₹25 items + ₹20 fee', item: 25, fee: 20 },
+    { label: '₹20 items + ₹30 fee', item: 20, fee: 30 },
+    { label: '₹10 items + ₹40 fee', item: 10, fee: 40 },
   ];
 
   const targetTotal = itemCost + helperFee;
@@ -49,7 +49,9 @@ export const SplitPricingCalculator: React.FC<SplitPricingCalculatorProps> = ({
     return () => window.cancelAnimationFrame(animId);
   }, [targetTotal]);
 
-  const itemPercent = Math.max(20, Math.min(85, Math.round((itemCost / targetTotal) * 100)));
+  const itemPercent = targetTotal > 0
+    ? Math.round((itemCost / targetTotal) * 100)
+    : 0;
   const helperPercent = 100 - itemPercent;
 
   return (
@@ -58,7 +60,7 @@ export const SplitPricingCalculator: React.FC<SplitPricingCalculatorProps> = ({
       <div className="flex items-center justify-between pb-3 border-b border-neutral-border dark:border-slate-800">
         <div>
           <span className="text-[11px] font-bold uppercase tracking-wider text-brand-indigo dark:text-brand-indigo-darkmode block">
-            Transparent Pricing Formula
+            Illustrative Payment Example
           </span>
           <h3 className="font-heading font-bold text-base text-neutral-ink dark:text-neutral-dark-text">
             Item Cost + Helper Fee = Exact Total
@@ -73,7 +75,7 @@ export const SplitPricingCalculator: React.FC<SplitPricingCalculatorProps> = ({
       {allowCustomization && (
         <div className="space-y-1.5">
           <span className="text-[11px] font-semibold text-neutral-secondary">
-            Select an example campus order:
+            Select an example amount:
           </span>
           <div className="flex flex-wrap gap-2">
             {presets.map((preset) => (
@@ -150,7 +152,7 @@ export const SplitPricingCalculator: React.FC<SplitPricingCalculatorProps> = ({
       <div className="p-4 rounded-card bg-gradient-to-r from-brand-indigo-light/70 to-purple-50 dark:from-brand-indigo/20 dark:to-purple-950/20 border border-brand-indigo/30 flex items-center justify-between">
         <div>
           <span className="text-xs font-semibold text-neutral-secondary block">
-            Exact Total Paid by Student:
+            Example total:
           </span>
           <span className="font-heading font-black text-3xl text-brand-indigo dark:text-brand-indigo-darkmode font-mono tnum">
             ₹{displayedTotal}

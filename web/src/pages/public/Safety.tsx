@@ -116,10 +116,10 @@ export const Safety: React.FC<SafetyProps> = ({ onNavigate }) => {
               <Scale className="w-6 h-6" />
             </div>
             <h2 className="font-heading font-bold text-xl text-neutral-ink dark:text-neutral-dark-text">
-              5. Size, Weight & Value Caps
+              5. Pilot Payment Limit
             </h2>
             <p className="text-sm text-neutral-secondary dark:text-neutral-dark-secondary leading-relaxed">
-              To protect student helpers who travel on foot or cycle, pilot orders have hard limits: max weight <strong>5kg</strong> and max price value <strong>₹1,500</strong>. Oversized luggage or expensive electronics cannot be posted.
+              Approved item cost plus the customer-selected helper fee cannot exceed <strong>₹50</strong>. The app does not enforce a package weight or ₹1,500 item-value limit.
             </p>
           </div>
         </div>
@@ -129,22 +129,22 @@ export const Safety: React.FC<SafetyProps> = ({ onNavigate }) => {
           <div className="space-y-2 max-w-xl">
             <div className="inline-flex items-center gap-1.5 text-xs text-amber-400 font-semibold uppercase tracking-wider">
               <LifeBuoy className="w-4 h-4" />
-              <span>Campus Student Club Moderation</span>
+              <span>Order-linked reports</span>
             </div>
             <h3 className="font-heading font-bold text-xl text-white">
               Have an issue or dispute?
             </h3>
             <p className="text-xs sm:text-sm text-slate-300">
-              The student club team actively monitors order timelines, handles broken items, and mediates price disputes manually with immediate resolution.
+              An in-app report creates a record for staff review. There is no published response time or automatic refund.
             </p>
           </div>
 
           <div className="flex flex-col sm:flex-row items-center gap-3 w-full md:w-auto shrink-0">
             <button
-              onClick={() => onNavigate('/contact')}
+              onClick={() => onNavigate('/login')}
               className="w-full sm:w-auto h-11 px-5 rounded-btn bg-semantic-danger hover:bg-red-700 text-white text-xs font-semibold transition-colors"
             >
-              Report a Problem
+              Sign in to report an order issue
             </button>
             <button
               onClick={() => onNavigate('/terms')}

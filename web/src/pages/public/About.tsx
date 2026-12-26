@@ -108,7 +108,7 @@ export const About: React.FC<AboutProps> = ({ onNavigate }) => {
           <div className="space-y-1 text-xs sm:text-sm text-amber-900 dark:text-amber-200 leading-relaxed">
             <span className="font-bold block">Active Campus Pilot Phase</span>
             <p>
-              NEEDIT is currently running as a supervised pilot on select SASTRA campus clusters. System limits (5kg weight cap, ₹1,500 value cap, ₹20–₹50 helper fee) are actively calibrated based on student feedback and club council reviews.
+              NEEDIT is currently running as a campus pilot. The customer selects a ₹20–₹50 helper fee before payment; approved item cost plus fee cannot exceed ₹50. The app does not enforce a package weight or ₹1,500 item-value limit.
             </p>
           </div>
         </div>

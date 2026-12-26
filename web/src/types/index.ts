@@ -36,8 +36,7 @@ export interface Order {
   customerHostel: string;
   pickupPoint: string;
   items: OrderItem[];
-  category: 'Food' | 'Snacks' | 'Personal care' | 'Stationery' | 'Academic supplies';
-  sizeTag: 'S' | 'M' | 'L';
+  category: string;
   neededBy: string; // e.g. "Today, 6:30 PM"
   neededByAt?: string;
   proposedNeededBy?: string;
@@ -146,9 +145,8 @@ export interface CampusUser {
 }
 
 export interface AvailabilityWindow {
-  id: string;
+  id: number;
   date: string;
   timeWindow: string;
-  preset: 'Today evening' | 'Weekend' | 'Custom';
-  status: 'Active' | 'Completed' | 'Cancelled';
+  status: string;
 }

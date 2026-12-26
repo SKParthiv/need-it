@@ -1,170 +1,241 @@
-import React, { useState } from 'react';
-import { Calendar, Clock, Plus, Trash2, Edit2, CheckCircle2, Sparkles } from 'lucide-react';
-import { mockAvailability } from '../../data/mockData';
+import React, { useCallback, useEffect, useState } from 'react';
+import { ArrowLeft, Calendar, Clock, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { api } from '../../services/api';
 import { AvailabilityWindow } from '../../types';
 
 interface AvailabilityProps {
   onNavigate: (path: string) => void;
 }
 
-export const Availability: React.FC<AvailabilityProps> = ({ onNavigate }) => {
-  const [windows, setWindows] = useState<AvailabilityWindow[]>(mockAvailability);
-  const [selectedPreset, setSelectedPreset] = useState<'Today evening' | 'Weekend' | 'Custom'>('Today evening');
-  const [customDate, setCustomDate] = useState('Tomorrow');
-  const [customTime, setCustomTime] = useState('8:00 PM – 10:00 PM');
-  const [addedNotice, setAddedNotice] = useState(false);
+const localDateInput = () => {
+  const date = new Date();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+};
 
-  const handleAddWindow = () => {
-    const newWin: AvailabilityWindow = {
-      id: `av-${Date.now()}`,
-      date: selectedPreset === 'Today evening' ? 'Today' : selectedPreset === 'Weekend' ? 'This Saturday' : customDate,
-      timeWindow: selectedPreset === 'Today evening' ? '6:30 PM – 8:30 PM' : selectedPreset === 'Weekend' ? '1:00 PM – 3:30 PM' : customTime,
-      preset: selectedPreset,
-      status: 'Active'
-    };
-    setWindows([newWin, ...windows]);
-    setAddedNotice(true);
-    setTimeout(() => setAddedNotice(false), 3000);
+const formatDate = (date: string) =>
+  new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(
+    new Date(`${date}T00:00:00`)
+  );
+
+export const Availability: React.FC<AvailabilityProps> = ({ onNavigate }) => {
+  const [windows, setWindows] = useState<AvailabilityWindow[]>([]);
+  const [selectedDate, setSelectedDate] = useState(localDateInput);
+  const [startTime, setStartTime] = useState('18:30');
+  const [endTime, setEndTime] = useState('20:30');
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const loadWindows = useCallback(async () => {
+    setIsLoading(true);
+    setError('');
+    try {
+      const result = await api.listAvailability();
+      setWindows(result.windows);
+    } catch (loadError: any) {
+      setError(loadError?.message || 'Could not load your saved availability.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadWindows();
+  }, [loadWindows]);
+
+  const handleSave = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setError('');
+    setNotice('');
+
+    if (selectedDate < localDateInput()) {
+      setError('Choose today or a future date.');
+      return;
+    }
+    if (!startTime || !endTime || startTime >= endTime) {
+      setError('Choose an end time later than the start time.');
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const saved = await api.addAvailability(
+        selectedDate,
+        `${startTime}–${endTime}`
+      );
+      setWindows((current) => [saved, ...current]);
+      setNotice('Private availability saved to your account.');
+    } catch (saveError: any) {
+      setError(saveError?.message || 'Could not save your availability.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const handleDelete = (id: string) => {
-    setWindows(windows.filter((w) => w.id !== id));
+  const handleDelete = async (id: number) => {
+    setDeletingId(id);
+    setError('');
+    setNotice('');
+    try {
+      await api.deleteAvailability(id);
+      setWindows((current) => current.filter((window) => window.id !== id));
+      setNotice('Availability removed.');
+    } catch (deleteError: any) {
+      setError(deleteError?.message || 'Could not remove this availability.');
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   return (
-    <div className="w-full max-w-content mx-auto px-4 sm:px-6 py-8 space-y-8">
-      {/* Header */}
-      <div>
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-teal-light text-brand-teal text-xs font-semibold mb-2">
+    <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+      <button
+        onClick={() => onNavigate('/app/helper/feed')}
+        className="inline-flex items-center gap-1.5 text-xs font-semibold text-neutral-secondary hover:text-neutral-ink dark:hover:text-neutral-dark-text"
+      >
+        <ArrowLeft className="w-4 h-4" /> Helper feed
+      </button>
+
+      <header className="space-y-2">
+        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-teal-light text-brand-teal text-xs font-semibold">
           <Calendar className="w-3.5 h-3.5" />
-          <span>Helper Route Scheduler</span>
+          <span>Private schedule</span>
         </div>
         <h1 className="font-heading font-extrabold text-2xl sm:text-3xl text-neutral-ink dark:text-neutral-dark-text">
-          "I'm Going Out" Availability
+          Going-out availability
         </h1>
-        <p className="text-xs sm:text-sm text-neutral-secondary">
-          Let dorm peers in your block know when you are stepping out so they can route requests to you.
+        <p className="text-sm text-neutral-secondary dark:text-neutral-dark-secondary">
+          Saved windows are visible only to you. They are not shared with other students and do not send alerts.
         </p>
-      </div>
+      </header>
 
-      {/* Add New Availability Window Card */}
-      <div className="bg-white dark:bg-neutral-dark-card rounded-panel border border-neutral-border dark:border-neutral-dark-border p-6 sm:p-8 shadow-e2 space-y-6">
-        <h3 className="font-heading font-bold text-base text-neutral-ink dark:text-neutral-dark-text">
-          Broadcast a New Shopping Trip
-        </h3>
-
-        {/* Quick Presets (Section 7.5 & 16) */}
-        <div>
-          <label className="block text-xs font-semibold text-neutral-secondary uppercase tracking-wider mb-2">
-            Quick Timing Presets
-          </label>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {[
-              { id: 'Today evening', label: 'Today Evening', time: '6:30 PM – 8:30 PM' },
-              { id: 'Weekend', label: 'Weekend Afternoon', time: '1:00 PM – 3:30 PM' },
-              { id: 'Custom', label: 'Custom Time Window', time: 'Specify manually' }
-            ].map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => setSelectedPreset(preset.id as any)}
-                className={`p-3.5 rounded-card border text-left transition-all ${
-                  selectedPreset === preset.id
-                    ? 'border-brand-teal bg-brand-teal-light/40 dark:bg-brand-teal/20 text-brand-teal font-bold shadow-sm'
-                    : 'border-neutral-border dark:border-slate-700 text-neutral-body dark:text-slate-300 hover:bg-neutral-surface-alt'
-                }`}
-              >
-                <span className="text-sm block">{preset.label}</span>
-                <span className="text-xs text-neutral-secondary font-normal">{preset.time}</span>
-              </button>
-            ))}
-          </div>
+      {error && (
+        <div role="alert" className="p-3 rounded-card bg-rose-50 dark:bg-rose-950/30 text-rose-800 dark:text-rose-200 text-sm flex flex-wrap items-center justify-between gap-3">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => void loadWindows()}
+            disabled={isLoading}
+            className="inline-flex items-center gap-1.5 font-semibold underline disabled:opacity-50"
+          >
+            <RefreshCw className="w-3.5 h-3.5" /> Retry
+          </button>
         </div>
+      )}
+      {notice && (
+        <p role="status" className="p-3 rounded-card bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-200 text-sm">
+          {notice}
+        </p>
+      )}
 
-        {selectedPreset === 'Custom' && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-neutral-ink dark:text-neutral-dark-text mb-1">
-                Date / Day
-              </label>
-              <input
-                type="text"
-                value={customDate}
-                onChange={(e) => setCustomDate(e.target.value)}
-                className="w-full h-11 px-3 rounded-input bg-neutral-surface-alt dark:bg-slate-800 border border-neutral-border dark:border-slate-700 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-neutral-ink dark:text-neutral-dark-text mb-1">
-                Time Window
-              </label>
-              <input
-                type="text"
-                value={customTime}
-                onChange={(e) => setCustomTime(e.target.value)}
-                className="w-full h-11 px-3 rounded-input bg-neutral-surface-alt dark:bg-slate-800 border border-neutral-border dark:border-slate-700 text-sm"
-              />
-            </div>
-          </div>
-        )}
-
-        {addedNotice && (
-          <div className="p-3 rounded-card bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300 text-xs flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4" />
-            <span>Availability broadcasted to your hostel block!</span>
-          </div>
-        )}
-
+      <form
+        onSubmit={handleSave}
+        className="rounded-panel border border-neutral-border dark:border-neutral-dark-border bg-white dark:bg-neutral-dark-card p-5 sm:p-7 space-y-5"
+      >
+        <h2 className="font-heading font-bold text-base text-neutral-ink dark:text-neutral-dark-text">
+          Save a time window
+        </h2>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <label className="text-xs font-semibold text-neutral-ink dark:text-neutral-dark-text">
+            Date
+            <input
+              type="date"
+              min={localDateInput()}
+              required
+              value={selectedDate}
+              onChange={(event) => setSelectedDate(event.target.value)}
+              className="mt-1 w-full h-11 px-3 rounded-input bg-white dark:bg-slate-800 border border-neutral-border dark:border-slate-700 text-sm"
+            />
+          </label>
+          <label className="text-xs font-semibold text-neutral-ink dark:text-neutral-dark-text">
+            Start time
+            <input
+              type="time"
+              required
+              value={startTime}
+              onChange={(event) => setStartTime(event.target.value)}
+              className="mt-1 w-full h-11 px-3 rounded-input bg-white dark:bg-slate-800 border border-neutral-border dark:border-slate-700 text-sm"
+            />
+          </label>
+          <label className="text-xs font-semibold text-neutral-ink dark:text-neutral-dark-text">
+            End time
+            <input
+              type="time"
+              required
+              value={endTime}
+              onChange={(event) => setEndTime(event.target.value)}
+              className="mt-1 w-full h-11 px-3 rounded-input bg-white dark:bg-slate-800 border border-neutral-border dark:border-slate-700 text-sm"
+            />
+          </label>
+        </div>
         <button
-          onClick={handleAddWindow}
-          className="h-11 px-6 rounded-btn bg-brand-teal hover:bg-brand-teal-dark text-white text-xs font-semibold shadow-sm transition-colors flex items-center gap-1.5"
+          type="submit"
+          disabled={isSaving}
+          className="h-11 px-5 rounded-btn bg-brand-teal hover:bg-brand-teal-dark disabled:opacity-50 text-white text-sm font-semibold inline-flex items-center gap-2"
         >
           <Plus className="w-4 h-4" />
-          <span>Save & Broadcast Window</span>
+          {isSaving ? 'Saving…' : 'Save private window'}
         </button>
-      </div>
+      </form>
 
-      {/* Upcoming Active Windows List */}
-      <div className="space-y-4">
-        <h3 className="font-heading font-bold text-base text-neutral-ink dark:text-neutral-dark-text">
-          Your Scheduled "Going Out" Windows
-        </h3>
+      <section className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="font-heading font-bold text-base text-neutral-ink dark:text-neutral-dark-text">
+            Saved windows
+          </h2>
+          <button
+            type="button"
+            onClick={() => void loadWindows()}
+            disabled={isLoading}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-neutral-secondary hover:text-neutral-ink dark:hover:text-neutral-dark-text disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+            Refresh
+          </button>
+        </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {windows.map((win) => (
-            <div
-              key={win.id}
-              className="p-4 rounded-card bg-white dark:bg-neutral-dark-card border border-neutral-border dark:border-slate-800 shadow-sm flex items-center justify-between"
-            >
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold text-sm text-neutral-ink dark:text-neutral-dark-text">
-                    {win.date}
-                  </span>
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-brand-teal-light text-brand-teal">
-                    {win.preset}
-                  </span>
+        {isLoading ? (
+          <p role="status" className="p-5 rounded-card bg-neutral-surface-alt dark:bg-slate-800 text-sm text-neutral-secondary">
+            Loading saved windows…
+          </p>
+        ) : windows.length === 0 ? (
+          <p className="p-5 rounded-card bg-neutral-surface-alt dark:bg-slate-800 text-sm text-neutral-secondary">
+            No saved windows.
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {windows.map((window) => (
+              <li
+                key={window.id}
+                className="p-4 rounded-card bg-white dark:bg-neutral-dark-card border border-neutral-border dark:border-neutral-dark-border flex items-center justify-between gap-4"
+              >
+                <div className="min-w-0 space-y-1">
+                  <p className="font-semibold text-sm text-neutral-ink dark:text-neutral-dark-text">
+                    {formatDate(window.date)}
+                  </p>
+                  <p className="text-xs text-neutral-secondary flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 text-brand-teal shrink-0" />
+                    <span>{window.timeWindow}</span>
+                  </p>
                 </div>
-                <p className="text-xs text-neutral-secondary flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5 text-brand-teal" />
-                  <span>{win.timeWindow}</span>
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => handleDelete(win.id)}
-                  className="p-2 text-neutral-secondary hover:text-semantic-danger rounded-lg hover:bg-neutral-surface-alt transition-colors"
-                  title="Delete window"
+                  onClick={() => void handleDelete(window.id)}
+                  disabled={deletingId === window.id}
+                  aria-label={`Remove availability for ${formatDate(window.date)}`}
+                  className="p-2 text-neutral-secondary hover:text-semantic-danger rounded-lg hover:bg-neutral-surface-alt dark:hover:bg-slate-800 disabled:opacity-50"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </div>
   );
 };
