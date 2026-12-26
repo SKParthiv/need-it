@@ -16,6 +16,7 @@ interface WebAppContextType {
   currentUser: {
     name: string;
     email: string;
+    accountRole: 'customer' | 'helper';
     alias: string;
     hostel: string;
     pickupPoint: string;
@@ -26,7 +27,12 @@ interface WebAppContextType {
     isStaff: boolean;
   };
   isSuperAdmin: boolean;
-  googleLogin: (idToken: string, role: 'customer' | 'helper') => Promise<UserRole>;
+  googleLogin: (idToken: string, role: 'customer' | 'helper') => Promise<{
+    role: UserRole;
+    helperRegistrationStatus: string;
+    verifiedCollateralBalance: number;
+  }>;
+  becomeHelper: () => Promise<void>;
   logout: () => Promise<void>;
   updateProfile: (data: { upi_id?: string; hostel_block?: string; pickup_point?: string }) => Promise<void>;
   refreshCurrentUser: () => Promise<void>;
@@ -47,12 +53,13 @@ interface WebAppContextType {
   confirmHandover: (orderId: string, code: string) => Promise<void>;
 }
 
-const DEFAULT_USERS = {
+const DEFAULT_USERS: { customer: WebAppContextType['currentUser'] } = {
   customer: {
     // Pre-login placeholder only — replaced by the real Google account the
     // moment sign-in completes. Never a fake identity.
     name: 'Guest',
     email: '',
+    accountRole: 'customer',
     alias: '',
     hostel: '',
     pickupPoint: '',
@@ -137,10 +144,15 @@ export const WebAppProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
       let backendReqs: any[] = [];
       if (role === 'helper') {
-        const [feed, assigned] = await Promise.all([api.getFeed(), api.getMyRequests()]);
-        backendReqs = [...assigned, ...feed];
+        const assigned = await api.getMyRequests('helper');
+        if (currentUser.helperRegistrationStatus === 'approved'
+            && currentUser.verifiedCollateralBalance >= 100) {
+          backendReqs = [...assigned, ...await api.getFeed()];
+        } else {
+          backendReqs = assigned;
+        }
       } else {
-        backendReqs = await api.getMyRequests();
+        backendReqs = await api.getMyRequests('customer');
       }
 
       if (Array.isArray(backendReqs)) {
@@ -152,7 +164,7 @@ export const WebAppProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         console.error('Backend orders refresh failed:', err);
       }
     }
-  }, [role]);
+  }, [currentUser.helperRegistrationStatus, currentUser.verifiedCollateralBalance, role]);
 
   // Initial auth restoration & periodic sync
   useEffect(() => {
@@ -226,10 +238,14 @@ export const WebAppProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const resolved: UserRole = user.role === 'helper'
       ? 'helper'
       : 'customer';
+    const accountRole: 'customer' | 'helper' = user.role === 'helper'
+      ? 'helper'
+      : 'customer';
     setRole(resolved);
     setCurrentUser({
       name: `${user.first_name || ''} ${user.last_name || ''}`.trim() || user.username,
       email: user.email,
+      accountRole,
       alias: `Student #${user.id || ''}`,
       hostel: user.hostel_block || 'Campus Hostel',
       pickupPoint: user.pickup_point || 'Boys’ Hostel Area',
@@ -253,11 +269,22 @@ export const WebAppProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     applyUser(await api.getMe());
   };
 
-  const googleLogin = async (idToken: string, gRole: 'customer' | 'helper'): Promise<UserRole> => {
+  const googleLogin = async (idToken: string, gRole: 'customer' | 'helper') => {
     const res = await api.googleLogin(idToken, gRole);
     const resolved = applyUser(res.user);
     setTimeout(refreshOrders, 300);
-    return resolved;
+    return {
+      role: resolved,
+      helperRegistrationStatus:
+        res.user.helperRegistrationStatus || res.user.helper_registration_status || 'not_submitted',
+      verifiedCollateralBalance:
+        res.user.verifiedCollateralBalance ?? res.user.collateralBalance ?? 0,
+    };
+  };
+
+  const becomeHelper = async () => {
+    applyUser(await api.becomeHelper());
+    setRole('helper');
   };
 
   const logout = async () => {
@@ -420,6 +447,7 @@ export const WebAppProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         currentUser,
         isSuperAdmin,
         googleLogin,
+        becomeHelper,
         logout,
         updateProfile,
         refreshCurrentUser,

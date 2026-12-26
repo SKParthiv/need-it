@@ -63,21 +63,29 @@ export const PostRequest: React.FC<PostRequestProps> = ({
     'Academic supplies'
   ];
 
-  // Prohibited items keywords
-  const checkProhibited = (text: string) => {
-    const lower = text.toLowerCase();
-    
-    // Strict non-veg prohibition rule
-    const nonVegKeywords = [
-      'chicken', 'meat', 'mutton', 'fish', 'egg', 'eggs', 'non-veg', 'nonveg', 'non veg',
-      'beef', 'pork', 'seafood', 'prawn', 'prawns', 'crab', 'shawarma', 'biryani (non-veg)'
-    ];
-    for (const nv of nonVegKeywords) {
-      if (lower.includes(nv)) {
-        return `"${nv}" is strictly prohibited. Non-vegetarian food items are NOT permitted on campus premises.`;
+  const nonVegKeywords = [
+    'chicken', 'meat', 'mutton', 'fish', 'egg', 'eggs', 'non veg', 'nonveg',
+    'beef', 'pork', 'seafood', 'prawn', 'prawns', 'shrimp', 'crab', 'shawarma',
+    'lamb', 'goat', 'turkey', 'duck', 'bacon', 'ham', 'sausage', 'salami',
+    'pepperoni', 'tuna', 'sardine', 'anchovy', 'squid', 'octopus', 'lobster',
+  ];
+  const normalizedText = (text: string) =>
+    ` ${text.toLowerCase().replace(/[\W_]+/g, ' ').trim()} `;
+  const checkNonVegetarian = (text: string) => {
+    const normalized = normalizedText(text);
+    for (const term of nonVegKeywords) {
+      const normalizedTerm = normalizedText(term).trim();
+      if (normalized.includes(` ${normalizedTerm} `)) {
+        return `"${term}" is strictly prohibited. Non-vegetarian food items are NOT permitted on campus premises.`;
       }
     }
+    return null;
+  };
 
+  const checkProhibited = (text: string) => {
+    const nonVegetarianError = checkNonVegetarian(text);
+    if (nonVegetarianError) return nonVegetarianError;
+    const lower = text.toLowerCase();
     const banned = ['alcohol', 'beer', 'vodka', 'whiskey', 'wine', 'cigarette', 'vape', 'tobacco', 'weed', 'knife', 'drug', 'medicine', 'prescription'];
     for (const b of banned) {
       if (lower.includes(b)) {
@@ -87,14 +95,22 @@ export const PostRequest: React.FC<PostRequestProps> = ({
     return null;
   };
 
+  const findFormProhibition = (nextItems = items, nextBrandNotes = brandNotes) => {
+    for (const item of nextItems) {
+      const itemError = checkProhibited(item.name);
+      if (itemError) return itemError;
+      const notesError = checkNonVegetarian(item.notes);
+      if (notesError) return notesError;
+    }
+    return checkNonVegetarian(nextBrandNotes);
+  };
+
   const handleItemChange = (index: number, field: string, value: any) => {
     const updated = [...items];
     (updated[index] as any)[field] = value;
     setItems(updated);
-
-    if (field === 'name') {
-      const err = checkProhibited(value);
-      setProhibitedError(err);
+    if (field === 'name' || field === 'notes') {
+      setProhibitedError(findFormProhibition(updated));
     }
   };
 
@@ -104,11 +120,19 @@ export const PostRequest: React.FC<PostRequestProps> = ({
 
   const removeItemRow = (idx: number) => {
     if (items.length > 1) {
-      setItems(items.filter((_, i) => i !== idx));
+      const updated = items.filter((_, i) => i !== idx);
+      setItems(updated);
+      setProhibitedError(findFormProhibition(updated));
     }
   };
 
   const handleSubmitOrder = async () => {
+    const contentError = findFormProhibition();
+    if (contentError) {
+      setProhibitedError(contentError);
+      setPostError(contentError);
+      return;
+    }
     let neededByAt: string;
     try {
       neededByAt = campusInputToIso(neededByTime);
@@ -204,17 +228,6 @@ export const PostRequest: React.FC<PostRequestProps> = ({
                 <span>Strict Rule: Any non-vegetarian items (meat, chicken, fish, egg, etc.) are strictly prohibited.</span>
               </div>
             </div>
-
-            {/* Inline Prohibited Error Warning (Section 10.4: field border colour + message slides down 150ms) */}
-            {prohibitedError && (
-              <div className="p-3.5 rounded-input bg-semantic-danger-tint border border-semantic-danger/30 text-xs text-semantic-danger flex items-start gap-2 animate-shake error-msg-enter">
-                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                <div>
-                  <span className="font-bold block">Prohibited Item Detected</span>
-                  <p>{prohibitedError}</p>
-                </div>
-              </div>
-            )}
 
             <div className="space-y-4">
               {items.map((item, idx) => (
@@ -449,7 +462,10 @@ export const PostRequest: React.FC<PostRequestProps> = ({
               <textarea
                 rows={2}
                 value={brandNotes}
-                onChange={(e) => setBrandNotes(e.target.value)}
+                onChange={(e) => {
+                  setBrandNotes(e.target.value);
+                  setProhibitedError(findFormProhibition(items, e.target.value));
+                }}
                 className="w-full p-2.5 rounded-input bg-neutral-surface-alt dark:bg-slate-800 border border-neutral-border dark:border-slate-700 text-xs"
               />
             </div>
@@ -558,6 +574,15 @@ export const PostRequest: React.FC<PostRequestProps> = ({
         )}
 
         {/* Stepper Navigation Buttons */}
+        {prohibitedError && (
+          <div className="p-3.5 rounded-input bg-semantic-danger-tint border border-semantic-danger/30 text-xs text-semantic-danger flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+            <div>
+              <span className="font-bold block">Prohibited Item Detected</span>
+              <p>{prohibitedError}</p>
+            </div>
+          </div>
+        )}
         {postError && <p role="alert" className="text-sm text-semantic-danger">{postError}</p>}
         <div className="pt-4 border-t border-neutral-border dark:border-slate-800 flex justify-between items-center">
           {currentStep > 1 ? (
@@ -575,10 +600,10 @@ export const PostRequest: React.FC<PostRequestProps> = ({
           {currentStep < 6 ? (
             <button
               type="button"
-              disabled={currentStep === 1 && (items[0].name.trim() === '' || !!prohibitedError)}
+              disabled={!!prohibitedError || (currentStep === 1 && items[0].name.trim() === '')}
               onClick={() => setCurrentStep(currentStep + 1)}
               className={`h-11 px-6 rounded-btn text-xs font-semibold text-white flex items-center gap-1.5 transition-colors ${
-                currentStep === 1 && (items[0].name.trim() === '' || !!prohibitedError)
+                prohibitedError || (currentStep === 1 && items[0].name.trim() === '')
                   ? 'bg-neutral-border text-neutral-disabled cursor-not-allowed'
                   : 'bg-brand-indigo hover:bg-brand-indigo-dark'
               }`}
@@ -590,7 +615,7 @@ export const PostRequest: React.FC<PostRequestProps> = ({
             <button
               type="button"
               onClick={handleSubmitOrder}
-              disabled={isPosting}
+              disabled={isPosting || !!prohibitedError}
               className="h-12 px-7 rounded-btn bg-brand-indigo hover:bg-brand-indigo-dark text-white font-bold text-sm shadow-md transition-transform active:scale-95 disabled:opacity-50"
             >
               {isPosting ? 'Posting…' : 'Post Request to Helpers →'}

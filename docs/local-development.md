@@ -25,8 +25,47 @@ npm run dev                       # http://localhost:3000
 ```
 
 SQLite is the local default (no Postgres install needed). To test against
-real Postgres: `docker compose -f backend/docker-compose.local.yml up postgres`
-and set the `POSTGRES_*` vars in `backend/.env`.
+real Postgres, install and start Docker Desktop, then run
+`.\start-backend.ps1 -UseLocalPostgres`. This starts the isolated Compose
+database with local-only credentials and points Django at `127.0.0.1`; it
+does not edit `backend/.env`. The container stays running after Django stops.
+Stop it with
+`docker compose -f backend/docker-compose.postgres.local.yml down`. The startup script
+refuses remote database hosts unless you explicitly choose a different
+development workflow outside this script.
+
+## Testing this branch without production
+
+The current worktree branch is `skparthiv-dev`. Keep production on `main` and
+use separate preview services and credentials:
+
+1. Push `skparthiv-dev` to GitHub. Do not merge it into `main`.
+2. In Neon, create a separate development project and database. Do not copy
+   production data or reuse production credentials.
+3. In Render, create a separate web service named `needit-api-dev` from
+   `skparthiv-dev`, with root `backend`, build command
+   `pip install -r requirements.txt && python manage.py collectstatic --noinput && python manage.py migrate --no-input`,
+   start command `gunicorn config.wsgi:application --bind 0.0.0.0:$PORT`,
+   and health check `/api/health/`. Set its database variables only to the
+   development Neon database. Use a unique `DJANGO_SECRET_KEY` and the dev
+   service hostname in `DJANGO_ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, and
+   `PUBLIC_API_BASE_URL`. Set `DJANGO_DEBUG=false`.
+4. In Cloudflare Pages, keep production branch `main`; enable a preview build
+   for `skparthiv-dev`. Set Preview-only `VITE_API_URL` to the dev Render
+   service and `VITE_GOOGLE_CLIENT_ID` to a separate test OAuth client.
+   Never change Production variables for this test.
+5. Add the exact Pages preview origin to the dev Render
+   `CORS_ALLOWED_ORIGINS` and the test OAuth client's authorized JavaScript
+   origins. Keep the SASTRA Workspace domain restriction.
+6. Open the Pages preview URL and test customer sign-in, helper onboarding,
+   portal switching, and prohibited-item rejection. Use authorized test
+   accounts; do not make real payments. Check the dev Render logs and
+   `/api/health/` if the preview cannot reach the API.
+
+The repository does not create these provider resources or change production
+settings. If Pages preview deployments are still disabled, enabling previews
+is a Cloudflare dashboard change; leave its production branch and variables
+untouched.
 
 ### Local SASTRA Google sign-in
 

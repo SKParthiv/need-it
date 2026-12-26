@@ -35,6 +35,12 @@ def email_auth_unavailable(request):
     )
 
 
+def _promote_to_helper(user):
+    if not user.is_staff and user.role == User.Role.CUSTOMER:
+        user.role = User.Role.HELPER
+        user.save(update_fields=("role",))
+
+
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def google_auth(request):
@@ -74,10 +80,10 @@ def google_auth(request):
     if hosted_domain not in domains:
         return Response({"detail": "Sign in with your college Google account."},
                         status=status.HTTP_403_FORBIDDEN)
+    requested_role = str(request.data.get("role", "")).lower().strip()
     user = User.objects.filter(email__iexact=email).first()
     if user is None:
-        role = str(request.data.get("role", "")).lower().strip()
-        if role not in (User.Role.CUSTOMER, User.Role.HELPER):
+        if requested_role not in (User.Role.CUSTOMER, User.Role.HELPER):
             return Response(
                 {"detail": "role (customer|helper) is required for first sign-in."},
                 status=status.HTTP_400_BAD_REQUEST)
@@ -85,12 +91,14 @@ def google_auth(request):
             username=email, email=email,
             first_name=claims.get("given_name", "")[:150],
             last_name=claims.get("family_name", "")[:150],
-            role=role)
+            role=requested_role)
         user.set_unusable_password()
         user.save()
     if not user.is_verified_student:
         user.is_verified_student = True
         user.save(update_fields=["is_verified_student"])
+    if requested_role == User.Role.HELPER:
+        _promote_to_helper(user)
     token, _ = Token.objects.get_or_create(user=user)
     return Response({"token": token.key, "user": UserSerializer(user).data})
 
@@ -114,9 +122,18 @@ def collateral_status(request):
     })
 
 
-@api_view(["GET"])
+@api_view(["GET", "POST"])
 @permission_classes([IsAuthenticated])
 def helper_registration(request):
+    if request.method == "POST":
+        if not request.user.is_verified_student:
+            return Response({"detail": "Verify your college account before registering as a helper."},
+                            status=status.HTTP_403_FORBIDDEN)
+        if request.user.is_staff:
+            return Response({"detail": "Staff accounts cannot register as helpers."},
+                            status=status.HTTP_403_FORBIDDEN)
+        _promote_to_helper(request.user)
+        return Response(UserSerializer(request.user).data)
     if request.user.role != User.Role.HELPER:
         return Response({"detail": "Helper accounts only."}, status=status.HTTP_403_FORBIDDEN)
     from apps.payments.models import CollateralAccountQr, CollateralDeposit

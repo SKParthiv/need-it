@@ -55,6 +55,26 @@ class GoogleAuthTests(APITestCase):
         self.assertEqual(existing.role, "helper")  # role NOT overwritten
         self.assertEqual(User.objects.count(), 1)
 
+    def test_existing_customer_can_choose_helper_role(self):
+        existing = User.objects.create_user(
+            username="student1@example.com", email="student1@example.com",
+            password="pw", role="customer")
+        response = self._post(self._claims(), role="helper")
+        self.assertEqual(response.status_code, 200)
+        existing.refresh_from_db()
+        self.assertEqual(existing.role, "helper")
+        self.assertEqual(response.json()["user"]["role"], "helper")
+
+    def test_helper_selection_does_not_change_staff_role(self):
+        existing = User.objects.create_user(
+            username="student1@example.com", email="student1@example.com",
+            password="pw", role="customer", is_staff=True)
+        response = self._post(self._claims(), role="helper")
+        self.assertEqual(response.status_code, 200)
+        existing.refresh_from_db()
+        self.assertEqual(existing.role, "customer")
+        self.assertTrue(existing.is_staff)
+
     def test_first_signin_requires_role(self):
         resp = self._post(self._claims(), role=None)
         self.assertEqual(resp.status_code, 400)
@@ -146,6 +166,27 @@ class ProfilePatchTests(APITestCase):
         self.assertEqual(resp.status_code, 400)
         user.refresh_from_db()
         self.assertEqual(user.upi_id, "")
+
+
+class HelperEnrollmentTests(APITestCase):
+    def test_customer_can_start_helper_registration(self):
+        user = User.objects.create_user(
+            "student1@example.com", password="x", role="customer",
+            is_verified_student=True)
+        self.client.force_authenticate(user=user)
+        response = self.client.post("/api/helper-registration/")
+        self.assertEqual(response.status_code, 200)
+        user.refresh_from_db()
+        self.assertEqual(user.role, "helper")
+        self.assertEqual(response.json()["role"], "helper")
+
+    def test_unverified_customer_cannot_promote_to_helper(self):
+        user = User.objects.create_user("student1@example.com", password="x")
+        self.client.force_authenticate(user=user)
+        response = self.client.post("/api/helper-registration/")
+        self.assertEqual(response.status_code, 403)
+        user.refresh_from_db()
+        self.assertEqual(user.role, "customer")
 
 
 class AdminCollateralTests(APITestCase):

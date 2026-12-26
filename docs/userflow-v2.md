@@ -21,11 +21,15 @@ Ground rules:
 | Actor | How they're created | What they do |
 |---|---|---|
 | **Customer** | Google sign-in with `role: "customer"` | Posts errand requests, approves prices, pays helper directly in advance, shows the OTP |
-| **Helper** | Same, `role: "helper"` | Uploads a customer-payment QR, submits collateral and transfer reference, waits for staff verification, browses feed, accepts, uploads price evidence, confirms direct UPI receipt, shops, enters the OTP |
+| **Helper** | Google sign-in with `role: "helper"` or verified customer upgrade | All customer actions, plus helper enrollment, approved request feed, accepting and fulfilling requests |
 | **Founder/admin** | `ensure_admin` command | `/app/admin` staff console & Django `/admin/`: deposit QR, collateral deposit decisions, overdue reimbursements, disputes, trust thresholds, OTP unlocks |
 
-One account = one role, chosen at first sign-in. An existing account keeps
-its original role; role selection is not an authorization boundary.
+Roles are capability levels: helper includes customer capabilities. A verified
+customer can upgrade to helper during sign-in or helper enrollment. Upgrades
+are one-way; choosing the customer portal does not downgrade a helper account.
+The portal switch changes navigation only. The server owns authorization.
+Helper enrollment and staff-approved collateral remain required before helpers
+can browse requests or accept work.
 
 ## 2. Auth (Google-first)
 

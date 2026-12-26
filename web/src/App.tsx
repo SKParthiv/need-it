@@ -51,7 +51,7 @@ import { AdminPortal } from './pages/staff/AdminPortal';
 import { SpecialScreens } from './pages/special/SpecialScreens';
 
 const AppContent: React.FC = () => {
-  const { role, setRole, currentUser, isSuperAdmin } = useWebApp();
+  const { role, setRole, currentUser, isSuperAdmin, becomeHelper } = useWebApp();
   const [currentPath, setCurrentPath] = useState<string>(
     window.location.pathname || '/'
   );
@@ -166,12 +166,18 @@ const AppContent: React.FC = () => {
         currentPath.startsWith('/app/orders') ||
         currentPath === '/app/history';
       const isHelperRoute = currentPath.startsWith('/app/helper');
-      if (isCustomerRoute && role !== 'customer') {
+      if (isCustomerRoute && role !== 'customer' && role !== 'helper') {
         return <SpecialScreens type="access-denied" onNavigate={navigate} />;
       }
       if (isHelperRoute && role !== 'helper') {
         return <SpecialScreens type="access-denied" onNavigate={navigate} />;
       }
+    }
+
+    if (currentPath === '/app/helper/feed'
+        && (currentUser.helperRegistrationStatus !== 'approved'
+          || currentUser.verifiedCollateralBalance < 100)) {
+      return <HelperRegistration onNavigate={navigate} />;
     }
 
     // 3. Customer Pages
@@ -236,11 +242,23 @@ const AppContent: React.FC = () => {
       ) : (
         <AppHeader
           role={role}
+          canAccessHelper={currentUser.accountRole === 'helper'}
           onRoleChange={(newRole) => {
             setRole(newRole);
             if (newRole === 'customer') navigate('/app/home');
-            else if (newRole === 'helper') navigate('/app/helper/feed');
+            else if (newRole === 'helper') {
+              navigate(
+                currentUser.helperRegistrationStatus === 'approved'
+                  && currentUser.verifiedCollateralBalance >= 100
+                  ? '/app/helper/feed'
+                  : '/app/helper/registration'
+              );
+            }
             else if (newRole === 'club') navigate('/app/admin');
+          }}
+          onBecomeHelper={async () => {
+            await becomeHelper();
+            navigate('/app/helper/registration');
           }}
           onNavigate={navigate}
           isDark={isDark}

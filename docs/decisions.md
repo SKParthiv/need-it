@@ -6,6 +6,27 @@ successor — because the reasoning is the valuable part.
 
 ---
 
+## D16 — Customer-to-helper capability upgrade (2026-12-25)
+
+**Decision:** Customer is the base capability; helper includes all customer
+actions plus helper operations. A verified customer can promote to helper by
+choosing the delivery-agent sign-in or starting helper enrollment. Promotion
+is one-way; portal selection changes navigation, not account authorization.
+Only helpers with staff-approved enrollment and at least ₹100 verified
+collateral can browse requests or accept work. The server enforces each rule.
+
+**Why:** Students may both request campus errands and deliver them. Requiring a
+second account or forcing helpers out of customer actions blocks that use case.
+Monotonic promotion preserves helper privileges when the user selects the
+customer portal.
+
+**Cost and limits:** Helper enrollment, collateral review, trust checks, and
+per-order coverage remain unchanged. The UI portal switch grants no server
+privileges; helper actions still require the account's helper capability and
+existing enrollment gates.
+
+---
+
 ## D15 — Small real-money demo: helper UPI + manually held helper collateral (2026-12-24)
 
 **Decision:** Supersede D12's no-custody pilot rule for a tightly capped demo.

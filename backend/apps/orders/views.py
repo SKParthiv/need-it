@@ -1,17 +1,27 @@
 import hashlib
 import time
 from django.conf import settings
+from django.db.models import Q
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
-from rest_framework import status
+from rest_framework import serializers, status
 from .models import OrderStatus, Request, RequestItem
-from .serializers import RequestSerializer
+from .serializers import RequestSerializer, find_prohibited_item_term
 from apps.users.permissions import IsVerifiedStudent
 from . import services
 
 
 @api_view(["GET"])
 def feed(request):
+    from apps.users.models import User
+    if (request.user.role != User.Role.HELPER
+            or not request.user.is_verified_student
+            or request.user.helper_registration_status != User.HelperRegistrationStatus.APPROVED
+            or request.user.verified_collateral_balance < 100):
+        return Response(
+            {"detail": "Only approved helpers with at least ₹100 verified collateral can browse requests."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
     services.sweep_stale_accepted()  # lazy timeout job (free tier: no Celery)
     queryset = Request.objects.filter(status=OrderStatus.OPEN).prefetch_related("items").order_by("needed_by")
     return Response(RequestSerializer(queryset, many=True, context={"request": request}).data)
@@ -19,7 +29,16 @@ def feed(request):
 
 @api_view(["GET"])
 def my_requests(request):
-    if request.user.role == "helper":
+    scope = request.query_params.get("scope")
+    if scope == "customer":
+        reqs = Request.objects.filter(customer=request.user)
+    elif scope == "helper":
+        if request.user.role != "helper":
+            return Response({"detail": "Helper accounts only."}, status=status.HTTP_403_FORBIDDEN)
+        reqs = Request.objects.filter(helper=request.user)
+    elif scope is not None:
+        return Response({"detail": "scope must be customer or helper."}, status=status.HTTP_400_BAD_REQUEST)
+    elif request.user.role == "helper":
         reqs = Request.objects.filter(helper=request.user)
     else:
         reqs = Request.objects.filter(customer=request.user)
@@ -228,11 +247,19 @@ def propose_replacement(request, pk, item_id):
     item = RequestItem.objects.filter(pk=item_id, request_id=pk).select_related("request").first()
     if not item or item.request.helper_id != request.user.id:
         return Response({"detail": "Only the assigned helper can propose a replacement."}, status=403)
+    name = serializers.CharField(max_length=160).run_validation(request.data.get("name"))
+    reason = serializers.CharField(max_length=300, allow_blank=True, required=False).run_validation(
+        request.data.get("reason", "")
+    )
+    if find_prohibited_item_term(name) or find_prohibited_item_term(reason):
+        raise serializers.ValidationError(
+            "Prohibited campus items cannot appear in replacement names or notes."
+        )
     item.replacement_proposal = {
-        "name": request.data.get("name"),
+        "name": name,
         "price": request.data.get("price"),
         "photoUrl": request.data.get("photoUrl"),
-        "reason": request.data.get("reason"),
+        "reason": reason,
         "approved": False,
     }
     item.status = RequestItem.ItemStatus.REPLACED

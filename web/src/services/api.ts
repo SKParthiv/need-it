@@ -111,6 +111,10 @@ export const api = {
     return apiFetch('/me/');
   },
 
+  async becomeHelper() {
+    return apiFetch<any>('/helper-registration/', { method: 'POST' });
+  },
+
   async logout() {
     try {
       await apiFetch('/auth/logout/', { method: 'POST' });
@@ -124,8 +128,9 @@ export const api = {
     return apiFetch<any[]>('/feed/');
   },
 
-  async getMyRequests() {
-    return apiFetch<any[]>('/requests/');
+  async getMyRequests(scope?: 'customer' | 'helper') {
+    const query = scope ? `?scope=${scope}` : '';
+    return apiFetch<any[]>(`/requests/${query}`);
   },
 
   async getRequest(id: string | number) {

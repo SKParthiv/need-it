@@ -17,7 +17,7 @@ Payment: `none → pending → held → released`, plus `failed`, `refunded`.
 
 | Method | Path | Who | Body → Response |
 | --- | --- | --- | --- |
-| POST | `auth/google/` | anyone | **Primary sign-in.** `{id_token, role?}` → `{token, user}`. Verifies the Google token server-side (signature + audience + `email_verified` + Workspace `hd` ∈ `COLLEGE_EMAIL_DOMAINS`); account is born `is_verified_student:true`. `role` required on first sign-in only. 503 when `GOOGLE_CLIENT_ID` unset |
+| POST | `auth/google/` | anyone | **Primary sign-in.** `{id_token, role?}` → `{token, user}`. Verifies the Google token server-side (signature + audience + `email_verified` + Workspace `hd` ∈ `COLLEGE_EMAIL_DOMAINS`); account is born `is_verified_student:true`. `role` required on first sign-in; choosing helper promotes an existing customer, and helper accounts never downgrade. 503 when `GOOGLE_CLIENT_ID` unset |
 | POST/GET | legacy `auth/register/`, `auth/login/`, `auth/resend-verification/`, `auth/verify-email/`, `auth/verify/` | anyone | **Retired.** Return 410; no email/password or email-link authentication is supported |
 | POST | `auth/logout/` | authed | — → 204, token destroyed |
 | GET | `me/` | authed | — → `{user}` incl. trust summary (`problems`, `blocked`) |
@@ -29,15 +29,16 @@ Google's signed hosted-domain claim must match `COLLEGE_EMAIL_DOMAINS`
 
 | Method | Path | Who | Effect |
 | --- | --- | --- | --- |
-| GET | `feed/` | helper | open orders; also releases accepted orders idle >30 min without pending/held payment |
-| GET | `requests/` | authed | my orders (as customer or helper) |
-| POST | `requests/create/` | customer | `{neededBy, pickupPoint, expectedTotal, isUrgent?, items:[{name, quantity, expectedPrice, notes?, alternativesAllowed?}]}` → `{request}` |
+| GET | `feed/` | approved helper with ≥₹100 verified collateral | open orders; also releases accepted orders idle >30 min without pending/held payment |
+| GET | `requests/?scope=customer` | authed | requests created by the caller; helpers may use customer actions |
+| GET | `requests/?scope=helper` | helper | requests assigned to the caller |
+| POST | `requests/create/` | verified customer or helper | `{neededBy, pickupPoint, expectedTotal, isUrgent?, items:[{name, quantity, expectedPrice, notes?, alternativesAllowed?}]}` → `{request}`; prohibited campus-item terms rejected in names and notes |
 | GET | `requests/<id>/` | participant | order detail with items + history |
 | POST | `requests/<id>/accept/` | helper | atomic lock; 409 if taken |
 | POST | `requests/<id>/items/<item_id>/propose-price/` | helper | `{actualPrice, evidencePhotoUrl?}` — photo must be a `res.cloudinary.com/<our-cloud>` URL (proof it went through our signed upload) |
 | POST | `requests/<id>/approve-price/` | customer | approves all proposed prices |
 | POST | `requests/<id>/items/<item_id>/unavailable/` | helper | marks item unavailable (excluded from charge) |
-| POST | `requests/<id>/items/<item_id>/replacement/` | helper | `{replacementProposal}` |
+| POST | `requests/<id>/items/<item_id>/replacement/` | assigned helper | Replacement name and reason; prohibited campus-item terms are rejected |
 | POST | `requests/<id>/items/<item_id>/approve-replacement/` | customer | accepts replacement |
 | GET | `uploads/signature/` | any verified | one signed direct→Cloudinary upload params (`cloudName`, `apiKey`, `timestamp`, `folder`, `signature`); **503 when unconfigured** |
 | POST | `requests/<id>/mark-purchased/` | helper | **gated: payment must be `held` + all prices approved** |
@@ -67,6 +68,7 @@ accounts or initiate transfers. Startup rejects any provider other than
 | Method | Path | Who | Body / Effect |
 | --- | --- | --- | --- |
 | GET | `helper-registration/` | helper | Enrollment state, verified collateral, QR state, and latest deposit |
+| POST | `helper-registration/` | verified customer or helper | Promotes customer to helper capability and starts enrollment; cannot downgrade |
 | POST | `helper-qr/` | helper | Multipart `image` (PNG/JPEG/WebP, max 2 MiB); uploads or replaces the customer-payment QR |
 | GET | `collateral/` | authenticated | Verified collateral balance and helper enrollment state; legacy application balances do not count |
 | GET | `collateral-deposit-qr/` | helper | Returns the staff-configured collateral deposit QR image |

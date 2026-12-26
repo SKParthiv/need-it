@@ -79,7 +79,7 @@ export const AuthPages: React.FC<AuthPagesProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const { googleLogin } = useWebApp();
+  const { googleLogin, setRole: setActiveRole } = useWebApp();
 
   const handleSelectRoleAndProceed = (selectedRole: UserRole) => {
     setRole(selectedRole);
@@ -87,18 +87,25 @@ export const AuthPages: React.FC<AuthPagesProps> = ({
     setError(null);
   };
 
-  const navigateForRole = (resolved: UserRole) => {
-    if (resolved === 'helper') onNavigate('/app/helper/feed');
-    else if (resolved === 'club') onNavigate('/app/admin');
-    else onNavigate('/app/home');
-  };
-
   const handleGoogleCredential = async (idToken: string) => {
     setError(null);
     setSubmitting(true);
     try {
-      const resolved = await googleLogin(idToken, role === 'helper' ? 'helper' : 'customer');
-      navigateForRole(resolved);
+      const result = await googleLogin(idToken, role === 'helper' ? 'helper' : 'customer');
+      if (result.role === 'club') {
+        onNavigate('/app/admin');
+      } else if (role === 'helper') {
+        setActiveRole('helper');
+        onNavigate(
+          result.helperRegistrationStatus === 'approved'
+            && result.verifiedCollateralBalance >= 100
+            ? '/app/helper/feed'
+            : '/app/helper/registration'
+        );
+      } else {
+        setActiveRole('customer');
+        onNavigate('/app/home');
+      }
     } catch (err: any) {
       setError(err?.message || 'Google sign-in failed. Use your SASTRA Workspace account.');
     } finally {

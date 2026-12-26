@@ -1,7 +1,31 @@
+import re
+
 from django.conf import settings
 from django.utils import timezone
 from rest_framework import serializers
 from .models import OrderStatus, Request, RequestItem
+
+
+NON_VEGETARIAN_TERMS = (
+    "chicken", "meat", "mutton", "fish", "egg", "eggs", "non veg", "nonveg",
+    "beef", "pork", "seafood", "prawn", "prawns", "shrimp", "crab", "shawarma",
+    "lamb", "goat", "turkey", "duck", "bacon", "ham", "sausage", "salami",
+    "pepperoni", "tuna", "sardine", "anchovy", "squid", "octopus", "lobster",
+)
+
+
+def _normalize_policy_text(value):
+    return f" {re.sub(r'[\\W_]+', ' ', value.casefold()).strip()} "
+
+
+def find_prohibited_item_term(value):
+    normalized = _normalize_policy_text(value)
+    terms = (*NON_VEGETARIAN_TERMS, *getattr(settings, "PROHIBITED_ITEMS", []))
+    for term in terms:
+        normalized_term = _normalize_policy_text(str(term)).strip()
+        if normalized_term and f" {normalized_term} " in normalized:
+            return str(term)
+    return None
 
 
 class RequestItemSerializer(serializers.ModelSerializer):
@@ -10,6 +34,16 @@ class RequestItemSerializer(serializers.ModelSerializer):
     replacementProposal = serializers.JSONField(source="replacement_proposal", allow_null=True, required=False)
     evidencePhotoUrl = serializers.URLField(source="evidence_photo_url", read_only=True)
     priceApproved = serializers.BooleanField(source="price_approved", read_only=True)
+
+    def validate_name(self, value):
+        if find_prohibited_item_term(value):
+            raise serializers.ValidationError("Prohibited campus items cannot be requested.")
+        return value
+
+    def validate_notes(self, value):
+        if find_prohibited_item_term(value):
+            raise serializers.ValidationError("Prohibited campus items cannot appear in item notes.")
+        return value
 
     class Meta:
         model = RequestItem
@@ -50,12 +84,6 @@ class RequestSerializer(serializers.ModelSerializer):
         return None
 
     def validate_items(self, items):
-        prohibited = {item.lower() for item in getattr(settings, "PROHIBITED_ITEMS", [])}
-        for item in items:
-            if item["name"].strip().lower() in prohibited:
-                raise serializers.ValidationError(
-                    f"'{item['name']}' is not allowed in a request."
-                )
         if not items:
             raise serializers.ValidationError("At least one item is required.")
         return items

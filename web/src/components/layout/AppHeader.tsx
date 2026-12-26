@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Logo } from '../common/Logo';
 import { VerifiedBadge } from '../common/VerifiedBadge';
 import { Bell, Sparkles, Sun, Moon, ArrowLeftRight, UserCheck, Lock } from 'lucide-react';
@@ -13,6 +13,8 @@ interface AppHeaderProps {
   onToggleDark: () => void;
   userInitials?: string;
   isSuperAdmin?: boolean;
+  canAccessHelper?: boolean;
+  onBecomeHelper: () => Promise<void>;
 }
 
 export const AppHeader: React.FC<AppHeaderProps> = ({
@@ -24,12 +26,24 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onToggleDark,
   userInitials,
   isSuperAdmin = false,
+  canAccessHelper = false,
+  onBecomeHelper,
 }) => {
   const isHelper = role === 'helper';
   const isClub = role === 'club';
+  const [helperError, setHelperError] = useState('');
 
   // Fallback initials
   const initials = userInitials || (isClub ? 'CA' : isHelper ? 'PK' : 'AS');
+
+  const beginHelperRegistration = async () => {
+    setHelperError('');
+    try {
+      await onBecomeHelper();
+    } catch (error: any) {
+      setHelperError(error?.message || 'Could not start helper registration.');
+    }
+  };
 
   return (
     <header className="sticky top-0 z-[200] w-full h-16 bg-white/95 dark:bg-neutral-dark-page/95 backdrop-blur-md border-b border-neutral-border dark:border-neutral-dark-border transition-colors">
@@ -93,17 +107,52 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               Staff
             </span>
           </div>
+        ) : canAccessHelper ? (
+          <div className="bg-neutral-surface-alt dark:bg-slate-800 p-1 rounded-full flex items-center border border-neutral-border dark:border-slate-700 shadow-inner" role="group" aria-label="Portal mode">
+            <button
+              type="button"
+              onClick={() => onRoleChange('customer')}
+              aria-pressed={role === 'customer'}
+              className={`px-2.5 sm:px-3 py-1 text-xs font-semibold rounded-full transition-all ${
+                role === 'customer'
+                  ? 'bg-brand-indigo text-white shadow-sm'
+                  : 'text-neutral-secondary dark:text-neutral-dark-secondary'
+              }`}
+            >
+              Customer
+            </button>
+            <button
+              type="button"
+              onClick={() => onRoleChange('helper')}
+              aria-pressed={role === 'helper'}
+              className={`px-2.5 sm:px-3 py-1 text-xs font-semibold rounded-full transition-all ${
+                role === 'helper'
+                  ? 'bg-brand-teal text-white shadow-sm'
+                  : 'text-neutral-secondary dark:text-neutral-dark-secondary'
+              }`}
+            >
+              Delivery
+            </button>
+          </div>
         ) : (
           <div className="px-3 sm:px-4 py-1.5 rounded-full bg-neutral-surface-alt dark:bg-slate-800 border border-neutral-border dark:border-slate-700 text-xs font-semibold text-neutral-ink dark:text-neutral-dark-text flex items-center gap-1.5 shadow-sm">
             <Lock className="w-3.5 h-3.5 text-neutral-secondary" />
-            <span>
-              {role === 'helper'
-                ? 'Delivery Agent Portal'
-                : role === 'club'
-                ? 'Campus Admin Console'
-                : 'Customer Portal'}
-            </span>
+            <span>{role === 'club' ? 'Campus Admin Console' : 'Customer Portal'}</span>
+            {!isClub && (
+              <button
+                type="button"
+                onClick={() => void beginHelperRegistration()}
+                className="ml-1 text-brand-indigo hover:underline"
+              >
+                Become a helper
+              </button>
+            )}
           </div>
+        )}
+        {helperError && (
+          <p role="alert" className="absolute top-full right-4 mt-1 rounded bg-rose-50 px-2 py-1 text-xs text-rose-800 shadow">
+            {helperError}
+          </p>
         )}
 
         {/* Right Action Icons */}
